@@ -1023,7 +1023,7 @@ Never run both at once.
 Every green push to `main` ends with the `release` job in `.github/workflows/ci.yaml`. It needs
 every other job of the run, so only a fully green build is released:
 
-- `scripts/next_version.py` computes the version from the conventional commits since the last
+- The `next-version` command of agents-common (pinned to its release tag in the job) computes the version from the conventional commits since the last
   `vX.Y.Z` git tag (every commit, branch commits behind merge commits included): a `type!:`
   subject or a `BREAKING CHANGE:` footer bumps major (also on 0.x), `feat` bumps minor, anything
   else bumps patch. With no `vX.Y.Z` tag yet the first release is `0.1.0`.
