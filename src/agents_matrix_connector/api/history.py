@@ -97,7 +97,7 @@ def _bad_reference(field: str) -> ApiError:
     )
 
 
-async def history_page(
+async def history_page(  # noqa: C901
     conn: psycopg.AsyncConnection,
     room_id: str,
     settings: ConnectorSettings,

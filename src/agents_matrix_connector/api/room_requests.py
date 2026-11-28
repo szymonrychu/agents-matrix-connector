@@ -127,7 +127,7 @@ def _invite_not_possible(why: str) -> ApiError:
     return ApiError(422, "invite_not_possible", why)
 
 
-def build_room_requests_router(pool: AsyncConnectionPool, settings: ApiSettings) -> APIRouter:
+def build_room_requests_router(pool: AsyncConnectionPool, settings: ApiSettings) -> APIRouter:  # noqa: C901, PLR0915
     router = APIRouter()
     refused = frozenset(settings.self_ids() | set(settings.bridge_bots))
     bridge_server = settings.user_id.split(":", 1)[1]

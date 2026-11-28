@@ -208,7 +208,7 @@ class Tracker:
         log.info("run %s finished %s (%s)", run.id, outcome.status, outcome.reason)
         return True
 
-    async def _send_pending(self) -> None:
+    async def _send_pending(self) -> None:  # noqa: C901, PLR0912
         """Send pending rows oldest first; an unavailable homeserver stops the pass so later
         chunks never overtake earlier ones, any other refusal fails that row (reason
         `forbidden`, else the errcode) and a lost token propagates. Typing ends once a run

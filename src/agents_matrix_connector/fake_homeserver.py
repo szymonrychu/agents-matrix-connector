@@ -485,7 +485,7 @@ class FakeHomeserver:
             return matrix_error(404, "M_NOT_FOUND", "No row found")
         return JSONResponse(copy.deepcopy(self._filters[filter_id]))
 
-    async def _sync(self, request: Request, params: list[str]) -> Response:
+    async def _sync(self, request: Request, params: list[str]) -> Response:  # noqa: C901
         query = request.query_params
         since: int | None = None
         if "since" in query:
@@ -641,7 +641,7 @@ class FakeHomeserver:
         }
         return JSONResponse({"joined": joined})
 
-    async def _messages(self, request: Request, params: list[str]) -> Response:
+    async def _messages(self, request: Request, params: list[str]) -> Response:  # noqa: C901, PLR0911
         room = self._joined_room(params[0])
         if isinstance(room, Response):
             return room
