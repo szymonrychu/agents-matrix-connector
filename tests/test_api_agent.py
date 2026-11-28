@@ -1105,7 +1105,7 @@ async def test_rooms_listing_order(agent, conn):
     assert [r["room_id"] for r in await listed(agent, other)] == ["!other:x"]
 
 
-async def test_listing_matches_send_checks(agent, conn):
+async def test_listing_matches_send_checks(agent, conn):  # noqa: C901
     policies = ("room_rule", "member_rule", "deny_room", "deny_member")
     states = ("caller", "other", "reserved", "flagged", "neither")
     await add_rule(conn, "allow", "facebook", "111")

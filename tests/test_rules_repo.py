@@ -7,6 +7,8 @@ from agents_common.db.pool import open_pool
 from agents_matrix_connector.db import rules
 from agents_matrix_connector.policy import Rule
 
+pytestmark = pytest.mark.critical
+
 PACKAGE = "agents_matrix_connector"
 
 

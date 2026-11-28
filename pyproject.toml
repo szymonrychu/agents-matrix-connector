@@ -37,9 +37,13 @@ packages = ["src/agents_matrix_connector"]
 [tool.pytest.ini_options]
 pythonpath = ["src", "tests"]
 asyncio_mode = "auto"
-addopts = "-q -p no:agents_common"
+addopts = "-q -p no:agents_common --strict-markers"
 markers = [
+    "unit: fast tests with no external services",
+    "integration: tests that need Postgres or other real services",
     "e2e: end to end against the real api and bot processes, Postgres and the fakes",
+    "live: tests that need a live external system",
+    "critical: guards user-visible flows, data integrity or security; run by test:critical",
 ]
 
 [tool.ruff]
@@ -48,3 +52,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
+extend-select = ["C90", "PLR0911", "PLR0912", "PLR0915", "RET", "ERA"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10

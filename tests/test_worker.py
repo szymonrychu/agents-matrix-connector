@@ -1135,7 +1135,7 @@ async def test_refused_check_keeps_binding(conn, fake, preset, make_worker, cloc
     assert await active_binding(conn, DM) == binding
 
 
-async def test_binding_sweep_releases_deleted_sessions(conn, fake, make_worker, clock):
+async def test_binding_sweep_releases_deleted_sessions(conn, fake, make_worker, clock):  # noqa: PLR0915
     def active(room_id):
         return active_binding(conn, room_id)
 

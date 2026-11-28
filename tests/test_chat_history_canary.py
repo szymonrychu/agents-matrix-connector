@@ -82,7 +82,7 @@ async def table_text(conn, table: str) -> str:
     return "\n".join(r[0] for r in await cur.fetchall())
 
 
-async def test_canary_never_leaks(agent, admin, conn, pool, orchestrator, fake, caplog):
+async def test_canary_never_leaks(agent, admin, conn, pool, orchestrator, fake, caplog):  # noqa: PLR0915
     hs = FakeHomeserver(BOT, TOKEN)
     open_s = await bind_room(conn, fake, OPEN, anon=False)
     anon_s = await bind_room(conn, fake, ANON, anon=True)

@@ -13,6 +13,8 @@ from agents_matrix_connector.matrix import MatrixAuthError, MatrixClient, Matrix
 from agents_matrix_connector.settings import BotSettings
 from agents_matrix_connector.sync import SyncLoop
 
+pytestmark = pytest.mark.critical
+
 PACKAGE = "agents_matrix_connector"
 T0 = datetime(2026, 10, 25, 12, 0, tzinfo=UTC)
 TOKEN = "syt_sync_test_token"
