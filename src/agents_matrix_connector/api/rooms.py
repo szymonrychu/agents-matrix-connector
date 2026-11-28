@@ -116,7 +116,7 @@ def _parse_cursor(raw: str) -> tuple[str, int]:
     return direction, int(number)
 
 
-def build_rooms_router(
+def build_rooms_router(  # noqa: C901, PLR0915
     pool: AsyncConnectionPool, orchestrator, settings: ApiSettings, *, admin: bool = False
 ) -> APIRouter:
     """`admin` swaps the settings body for `AdminRoomSettingsIn` (no `agents_may_send_files`)."""

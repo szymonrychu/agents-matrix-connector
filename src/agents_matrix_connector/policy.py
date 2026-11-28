@@ -94,7 +94,7 @@ def validate_rule(list_: str, kind: str, value: str) -> tuple[str, str, str]:
     return list_, kind, value
 
 
-def _matches(rule: Rule, subject: Subject) -> bool:
+def _matches(rule: Rule, subject: Subject) -> bool:  # noqa: PLR0911
     if rule.kind == "room":
         return rule.value == subject.room_id
     if rule.kind == "alias":

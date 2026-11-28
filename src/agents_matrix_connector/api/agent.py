@@ -491,7 +491,7 @@ async def _resolve(
     return resolved
 
 
-def build_chat_router(
+def build_chat_router(  # noqa: C901, PLR0915
     pool: AsyncConnectionPool, orchestrator: Any, settings: ApiSettings
 ) -> APIRouter:
     """`orchestrator` is the api's `OrchestratorClient`: the send route downloads an agent's
@@ -506,7 +506,7 @@ def build_chat_router(
         lambda user_id: discovery.facebook_id(user_id, puppet, bridge_server),
     )
 
-    async def queue(
+    async def queue(  # noqa: C901, PLR0912, PLR0915
         who: Caller,
         *,
         kind: str,

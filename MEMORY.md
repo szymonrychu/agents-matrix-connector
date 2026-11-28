@@ -305,9 +305,8 @@ Chat history and attachment fetch (T-420, release v0.16.0). Why each choice:
 - Release job (2026-10-28, epic semver-image-tags-at-the-end D1-D8): every green main build ends
   with `release` (needs every other job, `contents: write`, concurrency group `release`, full
   history and tags). Why: Harbor retention pruned the deployed sha7 tags within hours (incident
-  2026-10-28); semver tags survive it. `scripts/next_version.py` and `tests/test_next_version.py`
-  are byte-identical copies of agents-orchestrator's: never edit them here, change them there and
-  copy. Rules: `!` or a BREAKING CHANGE footer is major (also on 0.x), `feat` minor, else patch,
+  2026-10-28); semver tags survive it. The version comes from the `next-version` command of agents-common
+  (see the S-99 entry below). Rules: `!` or a BREAKING CHANGE footer is major (also on 0.x), `feat` minor, else patch,
   over every commit since the highest reachable `vX.Y.Z` (not first-parent); first release exactly
   0.1.0; nothing printed when HEAD is already contained in a release tag, because concurrency
   serializes release jobs but not their order. Retag with `regctl image copy` (manifest only)
@@ -630,3 +629,17 @@ Chat history and attachment fetch (T-420, release v0.16.0). Why each choice:
 
 - 2026-11-22 (S-83 step 18): the entries above naming `orchestrator_backup_save` are superseded; that tool was removed and `MEMORY_RULE` now names `orchestrator_volume_save`.
 - 2026-11-23 (S-83 final review): `MEMORY_RULE` now tells the agent how orchestrator_volume_save works in v0.62.0: it takes the volume name (POST /agent/v1/volumes/{name}/save), works only for a volume attached with `backup_restore` (else 403 backup_not_enabled, 404 for an unmounted name, 409 volume_busy) and `orchestrator_volumes_status` lists the session's volumes. The old wording named no volume, so calls failed with 422/403.
+
+## S-99 tests and lint (2026-11-28, T-759)
+
+- Markers unit, integration, e2e, live, critical registered with `--strict-markers`; critical
+  marks policy, discovery, rules repo, schema (migrations), matrix client (bot auth) and sync
+  (routing). `mise run test:critical` and CI job `test-critical` run them; release waits for it.
+- Deleted B3 tests: test_settings (config), test_chart_workloads, test_chart_network (chart render),
+  test_ci (workflow text), test_next_version, and the three README text tests of
+  test_readme_api (the committed-openapi tests stay). `test:chart` task and its CI step are gone;
+  `lint:chart` stays.
+- Ruff C90, PLR0911/0912/0915, RET, ERA enabled (max-complexity 10); RET fixed, complexity hits
+  baselined with noqa (19 lines); no new complexity noqa.
+- `scripts/next_version.py` is replaced by `pipx run --spec git+...agents-common@v0.23.0
+  next-version` in the release job; same output (2.0.3) checked before deletion.

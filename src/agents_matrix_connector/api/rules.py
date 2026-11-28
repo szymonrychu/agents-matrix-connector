@@ -42,7 +42,7 @@ def _rule_view(row: rules.RuleRow) -> RuleView:
     )
 
 
-def build_rules_router(pool: AsyncConnectionPool, orchestrator) -> APIRouter:
+def build_rules_router(pool: AsyncConnectionPool, orchestrator) -> APIRouter:  # noqa: C901, PLR0915
     router = APIRouter()
 
     async def _settings_view() -> SettingsView:

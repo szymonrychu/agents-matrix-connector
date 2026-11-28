@@ -120,7 +120,7 @@ def parse_mxc(url: str, server_name: str) -> tuple[str, str] | None:
     return (server_name, match.group(1)) if match else None
 
 
-def sniff(data: bytes) -> str:
+def sniff(data: bytes) -> str:  # noqa: C901, PLR0911, PLR0912
     """The mime type of `data` from its leading bytes (and UTF-8/JSON validity for text)."""
     head = data[:12]
     if head[:3] == b"\xff\xd8\xff":

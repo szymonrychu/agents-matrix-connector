@@ -65,7 +65,7 @@ class HistoryCrawler:
         self._cap = settings.history_crawl_max_events
         self._now = now
 
-    async def tick(self) -> None:
+    async def tick(self) -> None:  # noqa: C901, PLR0912
         """At most one Matrix page for the oldest ready crawl. A MatrixAuthError propagates."""
         if self._cap == 0:
             return

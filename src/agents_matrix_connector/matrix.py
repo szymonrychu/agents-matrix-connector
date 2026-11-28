@@ -121,8 +121,7 @@ class MatrixClient:
         return body["filter_id"]
 
     async def get_filter(self, user_id: str, filter_id: str) -> dict:
-        body = await self._request("GET", _path("user", user_id, "filter", filter_id))
-        return body
+        return await self._request("GET", _path("user", user_id, "filter", filter_id))
 
     async def sync(
         self,

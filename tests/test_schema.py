@@ -6,6 +6,8 @@ import psycopg
 import pytest
 from psycopg import sql
 
+pytestmark = pytest.mark.critical
+
 PACKAGE = "agents_matrix_connector"
 
 TABLES = {

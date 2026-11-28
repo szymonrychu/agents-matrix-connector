@@ -26,6 +26,8 @@ from agents_matrix_connector.discovery import (
 )
 from agents_matrix_connector.policy import Rule, Subject, evaluate
 
+pytestmark = pytest.mark.critical
+
 SELF = frozenset({"@me:hs.test"})
 BOTS = ("@facebookbot:hs.test",)
 GHOST = "@facebook_100000241356957:hs.test"

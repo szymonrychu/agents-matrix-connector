@@ -20,6 +20,8 @@ from agents_matrix_connector.policy import (
     validate_rule,
 )
 
+pytestmark = pytest.mark.critical
+
 ROOM = "!a:hs"
 ALIAS = "#chat:hs"
 SENDER = "@facebook_1:hs"

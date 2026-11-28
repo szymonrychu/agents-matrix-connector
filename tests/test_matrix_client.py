@@ -19,6 +19,8 @@ from agents_matrix_connector.matrix import (
     MediaTooLarge,
 )
 
+pytestmark = pytest.mark.critical
+
 BOT = "@bot:hs"
 TOKEN = "syt_c2VjcmV0_very_secret_token"
 ROOM = "!a:hs"
@@ -125,7 +127,7 @@ async def test_calls_and_paths(fake, recorder, client):
     }
 
 
-async def test_sync_shape_and_long_poll(fake, recorder, client):
+async def test_sync_shape_and_long_poll(fake, recorder, client):  # noqa: PLR0915
     fake.add_room(ROOM, [name_event("Chat")], {ALICE: "Alice Smith"})
     fake.invite(ROOM, ALICE)
 

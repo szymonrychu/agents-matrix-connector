@@ -29,7 +29,7 @@ def _content(event: dict) -> dict:
     return content if isinstance(content, dict) else {}
 
 
-def classify(
+def classify(  # noqa: C901, PLR0912
     state: Iterable[dict], self_ids: frozenset[str], bridge_bots: Sequence[str]
 ) -> RoomInfo:
     bridge: dict | None = None
@@ -269,7 +269,7 @@ def parse_redaction(event: dict) -> Redaction | None:
     return Redaction(str(event.get("event_id", "")), target)
 
 
-def parse_message(
+def parse_message(  # noqa: C901, PLR0911
     room_id: str, event: dict, self_ids: frozenset[str], bridge_bots: Sequence[str]
 ) -> Candidate | Skip | Unsupported | Redacted:
     event_id = str(event.get("event_id", ""))
@@ -337,7 +337,7 @@ class ApprovalEvent:
     text: str | None
 
 
-def parse_approval_event(
+def parse_approval_event(  # noqa: PLR0911
     room_id: str, event: dict, approvals_room: str, approver_ids: frozenset[str]
 ) -> ApprovalEvent | None:
     """None unless the event is in the approvals room, sent by an approver, and is either an
