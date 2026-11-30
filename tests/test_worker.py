@@ -13,6 +13,7 @@ from agents_common.orchestrator import (
     Session,
 )
 from PIL import Image
+from psycopg.types.json import Jsonb
 
 from agents_matrix_connector.anonymize import pseudonym
 from agents_matrix_connector.db import bindings, holds, inbound, notes, runs
@@ -1734,3 +1735,72 @@ async def test_worker_media_outcome_stored(conn, hs, fake, preset, make_worker):
         (None, None),
     ]
     assert hs.media_downloads == ["ok"]
+
+
+async def set_overrides(conn, room_id: str, overrides: dict, by: str = "user") -> None:
+    await conn.execute(
+        "INSERT INTO room_settings (room_id, overrides, overrides_by) VALUES (%s, %s, %s)"
+        " ON CONFLICT (room_id) DO UPDATE SET overrides = EXCLUDED.overrides,"
+        " overrides_by = EXCLUDED.overrides_by",
+        (room_id, Jsonb(overrides), by),
+    )
+
+
+async def test_new_session_carries_room_overrides(conn, fake, preset, make_worker):
+    await preset()
+    for room in (DM, OTHER):
+        await add_room(conn, room)
+    await set_overrides(conn, DM, {"replicas": 2, "start_prompt": ""}, by="agent")
+    await queue(conn, DM, "hello")
+    await queue(conn, OTHER, "hi")
+
+    await make_worker().tick()
+
+    [(_, _, _, dm_session, *_)] = await room_runs(conn, DM)
+    assert fake.sessions[str(dm_session)]["entrypoint"] == {
+        "kind": "chat",
+        "ref": DM,
+        "overrides": {"replicas": 2, "start_prompt": ""},
+        "written_by": "agent",
+    }
+    [(_, _, _, other_session, *_)] = await room_runs(conn, OTHER)
+    assert fake.sessions[str(other_session)]["entrypoint"] is None
+
+
+async def test_bound_room_keeps_its_session_after_overrides_change(conn, fake, preset, make_worker):
+    await preset()
+    await add_room(conn, DM)
+    worker = make_worker()
+    await queue(conn, DM, "one")
+    await worker.tick()
+    [(first_id, _, _, session_id, *_)] = await room_runs(conn, DM)
+    await finish_handled(conn, first_id)
+    binding = await active_binding(conn, DM)
+
+    await set_overrides(conn, DM, {"replicas": 3})
+    await queue(conn, DM, "two")
+    await worker.tick()
+
+    assert [r[1] for r in await room_runs(conn, DM)] == ["first", "follow"]
+    assert len(fake.sessions) == 1
+    assert fake.sessions[str(session_id)]["entrypoint"] is None
+    assert await active_binding(conn, DM) == binding
+
+
+async def test_refused_room_overrides_fail_the_run_once(conn, fake, preset, make_worker):
+    await preset()
+    await add_room(conn, DM)
+    await set_overrides(conn, DM, {"replicas": 9})
+    fake.refuse_overrides(422, "overrides_replicas_above_max", ["replicas"])
+    await queue(conn, DM, "hello")
+    worker = make_worker()
+
+    await worker.tick()
+    await worker.tick()
+
+    [(run_id, _, _, session_id, _, status, reason, _)] = await room_runs(conn, DM)
+    assert (session_id, status) == (None, "failed")
+    assert reason.startswith("overrides_replicas_above_max:")
+    creates = [r for r in fake.requests if r.method == "POST" and r.url.path.endswith("/sessions")]
+    assert len(creates) == 1
+    assert await room_bindings(conn, DM) == [("inbound", run_id, None, None, True, "run_failed")]

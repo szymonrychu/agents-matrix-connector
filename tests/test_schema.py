@@ -49,6 +49,7 @@ MIGRATIONS = [
     "0012_approvals.sql",
     "0013_drop_room_skills.sql",
     "0014_room_note_sections.sql",
+    "0015_room_overrides.sql",
 ]
 
 

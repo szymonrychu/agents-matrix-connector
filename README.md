@@ -225,7 +225,16 @@ files"). An omitted or null flag keeps its stored value (false for a room withou
 save of the preset or trigger never changes any of them. `agent_aliases` (at most 10 names of up to 64 characters, see
 "Mentions") are cleaned (trimmed, one leading `@` dropped, spaces collapsed, case-insensitive
 duplicates dropped); null or omitted keeps the stored list, `[]` clears it, an invalid one is 422
-`invalid_request`. 200 room; 404
+`invalid_request`. `overrides` (`replicas`, `max_replicas`, `start_prompt`, `start_prompt_append`,
+`model`, `effort`, `usage_quota`, `resources`) are the room's session fields over its preset; they
+apply only when the room gets a new session (a bound session keeps its spec). null or omitted
+keeps the stored overrides, an object replaces them, `{}` clears them; any other key (also inside
+`usage_quota` or `resources`) is 422 `override_field_not_allowed` with `fields`. The save is
+checked against the room's effective preset (the room's, else the default) through the
+orchestrator: 422 `overrides_need_preset` without one, otherwise the orchestrator's 422 or 403
+code (`overrides_replicas_above_max`, `override_not_tighter`, `privileged_target`). The view
+returns `overrides` and `overrides_by` (`user` for this route, `agent` for the admin relay route).
+200 room; 404
 `not_found`; 422 `unknown_preset` or `invalid_request`; 503 `unavailable`; 502
 `orchestrator_error`.
 

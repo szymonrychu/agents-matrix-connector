@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from agents_matrix_connector.discovery import normalize_aliases
 
@@ -86,6 +86,10 @@ class RoomView(BaseModel):
     tag and replies to it always count."""
     agents_may_send_files: bool
     """Agents may send workdir files (images, documents) to this room; default false."""
+    overrides: dict[str, Any] | None
+    """The room's session overrides over its preset, or null."""
+    overrides_by: Literal["user", "agent"] | None
+    """Who last wrote the overrides: the web UI (user) or an agent through the admin relay."""
     session: SessionView | None
     binding: BindingView | None
     last_event_at: datetime | None
@@ -105,6 +109,68 @@ class RoomDetail(RoomView):
     members: list[MemberView]
 
 
+class UsageQuotaOverride(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    five_hour_pct: int | None = Field(default=None, ge=1, le=100)
+    seven_day_pct: int | None = Field(default=None, ge=1, le=100)
+    seven_day_soft_pct: int | None = Field(default=None, ge=1, le=100)
+
+
+class ResourceListOverride(BaseModel):
+    """cpu and memory only; any other key (gpu, ephemeral-storage, ...) is 422
+    `override_field_not_allowed`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cpu: str | None = None
+    memory: str | None = None
+
+
+class ResourcesOverride(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    requests: ResourceListOverride = ResourceListOverride()
+    limits: ResourceListOverride = ResourceListOverride()
+
+
+class RoomOverrides(BaseModel):
+    """The session fields a room may override over its preset when a new session is created.
+
+    Any other key is 422 `override_field_not_allowed`. A field left out or null inherits the
+    preset; `start_prompt` replaces it (empty: no start message), `start_prompt_append` is joined
+    after it; `usage_quota` and `resources` replace the preset's object whole. The orchestrator
+    stays the authority on the values (ceilings, privileged presets): see the save-time check.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    replicas: int | None = Field(default=None, ge=1)
+    max_replicas: int | None = Field(default=None, ge=1)
+    start_prompt: str | None = None
+    start_prompt_append: str | None = None
+    model: str | None = Field(default=None, min_length=1)
+    effort: str | None = Field(default=None, min_length=1)
+    usage_quota: UsageQuotaOverride | None = None
+    resources: ResourcesOverride | None = None
+
+    def normalized(self) -> dict[str, Any]:
+        """The set fields only: a nested object left empty (an empty usage_quota, resources with
+        no requests and limits, resource quantities given as "") and an empty `start_prompt_append`
+        inherit like an absent field, so they are dropped; nothing left is `{}`, which clears the
+        room's overrides. An empty `start_prompt` stays: it means no start message."""
+        out = self.model_dump(exclude_none=True)
+        if "resources" in out:
+            out["resources"] = {
+                kind: {name: qty for name, qty in quantities.items() if qty != ""}
+                for kind, quantities in out["resources"].items()
+            }
+            out["resources"] = {k: v for k, v in out["resources"].items() if v}
+        if out.get("start_prompt_append") == "":
+            del out["start_prompt_append"]
+        return {k: v for k, v in out.items() if v != {}}
+
+
 class _RoomSettingsBase(BaseModel):
     preset_id: uuid.UUID | None = None
     """Omitted keeps the stored preset, an explicit null clears it."""
@@ -116,6 +182,9 @@ class _RoomSettingsBase(BaseModel):
     """None (or omitted) keeps the stored value."""
     agent_aliases: list[str] | None = None
     """None (or omitted) keeps the stored aliases, a list replaces them, `[]` clears them."""
+    overrides: RoomOverrides | None = None
+    """None (or omitted) keeps the stored overrides, an object replaces them, `{}` clears them.
+    They apply only when the room gets a new session (a bound session keeps its spec)."""
 
     @field_validator("agent_aliases")
     @classmethod

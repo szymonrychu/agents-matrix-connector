@@ -9,7 +9,12 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
-from agents_common.orchestrator import NotFound, OrchestratorError, OrchestratorUnavailable
+from agents_common.orchestrator import (
+    NotFound,
+    OrchestratorError,
+    OrchestratorUnavailable,
+    OverridesRefused,
+)
 from fastapi import APIRouter, Header, Query
 from psycopg_pool import AsyncConnectionPool
 
@@ -158,7 +163,6 @@ def build_rooms_router(  # noqa: C901, PLR0915
     ) -> dict:
         decision = policy.evaluate(_room_subject(room), rule_list, settings.default_policy)
         access = access_view(decision)
-        preset_id = setting.preset_id if setting else None
         return {
             "room_id": room.room_id,
             "name": room.name,
@@ -169,14 +173,16 @@ def build_rooms_router(  # noqa: C901, PLR0915
             "membership": room.membership,
             "member_count": room.member_count,
             "access": access,
-            "preset_id": preset_id,
-            "effective_preset_id": preset_id or default_preset,
+            "preset_id": setting.preset_id if setting else None,
+            "effective_preset_id": rules.effective_preset(setting, default_preset),
             "trigger": setting.trigger if setting else None,
             "effective_trigger": _effective_trigger(room, setting, settings.group_trigger),
             "agents_may_initiate": setting.agents_may_initiate if setting else False,
             "anonymize_names": setting.anonymize_names if setting else False,
             "agent_aliases": list(setting.agent_aliases) if setting else [],
             "agents_may_send_files": setting.agents_may_send_files if setting else False,
+            "overrides": setting.overrides if setting else None,
+            "overrides_by": setting.overrides_by if setting else None,
             "session": (
                 SessionView(
                     id=room.session.session_id, slug=room.session.slug, status=room.session.status
@@ -278,26 +284,98 @@ def build_rooms_router(  # noqa: C901, PLR0915
         room = await require_room(room_id)
         return await detail(room, await rules.list_rules(pool))
 
-    async def store_settings(room_id: str, body: RoomSettingsIn) -> RoomDetail:
-        await require_room(room_id)
-        await check_preset(body.preset_id)
-        await rules.set_room_settings(
-            pool,
-            room_id,
-            preset_id=_given(body, "preset_id"),
-            trigger=_given(body, "trigger"),
-            agents_may_initiate=body.agents_may_initiate,
-            anonymize_names=body.anonymize_names,
-            agent_aliases=body.agent_aliases,
-            agents_may_send_files=body.agents_may_send_files,
+    async def lock_room(conn, room_id: str) -> None:
+        """One settings write or allow per room at a time: the check and the write below see the
+        same stored row, and two allows cannot both queue an accept."""
+        await conn.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"agents-matrix-connector:allow:{room_id}",),
         )
+
+    async def check_overrides(preset_id: uuid.UUID, overrides: dict, written_by: str) -> None:
+        """Ask the orchestrator whether `preset_id` would accept `overrides` written by
+        `written_by`, so a bad binding fails at save and not when a message arrives."""
+        try:
+            await orchestrator.check_overrides(preset_id, overrides, written_by)
+        except OverridesRefused as exc:
+            raise ApiError(
+                exc.status, exc.code, exc.message, extra={"fields": list(exc.fields)}
+            ) from None
+        except NotFound:
+            raise ApiError(
+                422, "unknown_preset", f"preset_id: unknown preset {preset_id}"
+            ) from None
+        except OrchestratorUnavailable:
+            raise ApiError(503, "unavailable", "orchestrator unavailable") from None
+        except OrchestratorError as exc:
+            log.warning("orchestrator check_overrides failed: %s", exc)
+            raise ApiError(502, "orchestrator_error", "orchestrator request failed") from None
+
+    async def guard_overrides(
+        conn,
+        room_id: str,
+        preset: object,
+        given: dict | None,
+        written_by: str,
+    ) -> tuple[dict | None, bool]:
+        """Under the room lock, decide the `overrides` to write and whether the orchestrator was
+        asked: `given` is the normalized body overrides (None: omitted, `{}`: clear). The
+        overrides that would stand after the save are checked as `written_by` against the room's
+        new effective preset when they or that preset change, and then `written_by` is stored as
+        their writer. Unchanged overrides under an unchanged preset are not re-checked and keep
+        their writer (None)."""
+        stored = await rules.get_room_settings(conn, room_id)
+        default = await rules.get_default_preset(conn)
+        old_preset = rules.effective_preset(stored, default)
+        new_preset = old_preset if preset is rules.KEEP else (preset or default)
+        kept = stored.overrides if stored else None
+        wanted = kept if given is None else given
+        if not wanted:
+            return given, False
+        if wanted == kept and new_preset == old_preset:
+            return None, False
+        if new_preset is None:
+            if given:
+                raise ApiError(
+                    422, "overrides_need_preset", "overrides: the room has no preset and no default"
+                )
+            return None, False
+        await check_overrides(new_preset, wanted, written_by)
+        return wanted, True
+
+    async def store_settings(
+        room_id: str, body: RoomSettingsIn, written_by: Literal["user", "agent"]
+    ) -> RoomDetail:
+        """`written_by` is where the write entered: the admin relay is an agent, the web UI a
+        user; it is stored with changed overrides and checked as that writer."""
+        await require_room(room_id)
+        given = body.overrides.normalized() if body.overrides is not None else None
+        async with pool.connection() as conn, conn.transaction():
+            await lock_room(conn, room_id)
+            overrides, checked = await guard_overrides(
+                conn, room_id, _given(body, "preset_id"), given, written_by
+            )
+            if not checked:
+                await check_preset(body.preset_id)
+            await rules.set_room_settings(
+                conn,
+                room_id,
+                preset_id=_given(body, "preset_id"),
+                trigger=_given(body, "trigger"),
+                agents_may_initiate=body.agents_may_initiate,
+                anonymize_names=body.anonymize_names,
+                agent_aliases=body.agent_aliases,
+                agents_may_send_files=body.agents_may_send_files,
+                overrides=overrides,
+                overrides_by=written_by,
+            )
         return await detail(await require_room(room_id), await rules.list_rules(pool))
 
     if admin:
 
         @router.put("/rooms/{room_id}/settings", response_model=RoomDetail)
         async def put_admin_settings(room_id: str, body: AdminRoomSettingsIn) -> RoomDetail:
-            return await store_settings(room_id, body)
+            return await store_settings(room_id, body, "agent")
 
         @router.get(
             "/rooms/{room_id}/messages",
@@ -330,7 +408,7 @@ def build_rooms_router(  # noqa: C901, PLR0915
 
         @router.put("/rooms/{room_id}/settings", response_model=RoomDetail)
         async def put_settings(room_id: str, body: RoomSettingsIn) -> RoomDetail:
-            return await store_settings(room_id, body)
+            return await store_settings(room_id, body, "user")
 
     @router.post("/rooms/{room_id}/allow", response_model=RoomAllowView)
     async def allow_room(
@@ -343,14 +421,14 @@ def build_rooms_router(  # noqa: C901, PLR0915
         exists) and, for a Messenger message request or a room still at `invite`, an accept
         request the bot executes once the room is joined."""
         room = await require_room(room_id)
-        await check_preset(body.preset_id)
         note = f"allowed by agent {slug}" if slug else "allowed via api"
         async with pool.connection() as conn, conn.transaction():
-            # One allow per room at a time, so two calls cannot both queue an accept.
-            await conn.execute(
-                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
-                (f"agents-matrix-connector:allow:{room_id}",),
+            await lock_room(conn, room_id)
+            overrides, checked = await guard_overrides(
+                conn, room_id, _given(body, "preset_id"), None, "agent" if admin else "user"
             )
+            if not checked:
+                await check_preset(body.preset_id)
             rule_id = await rules.allow_room(
                 conn,
                 room_id,
@@ -359,6 +437,8 @@ def build_rooms_router(  # noqa: C901, PLR0915
                 agents_may_initiate=body.agents_may_initiate,
                 note=note,
                 agent_aliases=body.agent_aliases,
+                overrides=overrides,
+                overrides_by="agent" if admin else "user",
             )
             accept_id = await room_requests.open_accept_id(conn, room_id)
             if accept_id is None and (room.message_request or room.membership == "invite"):

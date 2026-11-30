@@ -54,10 +54,12 @@ from agents_common import runs as agent_runs
 from agents_common.db.queue import transition
 from agents_common.orchestrator import (
     Attachment,
+    Entrypoint,
     NotFound,
     OrchestratorClient,
     OrchestratorError,
     OrchestratorUnavailable,
+    OverridesRefused,
     Session,
     UsageQuotaRefused,
 )
@@ -294,10 +296,9 @@ class Worker:
             await self._dispatch(batch)
 
     async def _preset(self, conn: psycopg.AsyncConnection, room_id: str) -> uuid.UUID | None:
-        room_settings = await rules.get_room_settings(conn, room_id)
-        if room_settings is not None and room_settings.preset_id is not None:
-            return room_settings.preset_id
-        return await rules.get_default_preset(conn)
+        return rules.effective_preset(
+            await rules.get_room_settings(conn, room_id), await rules.get_default_preset(conn)
+        )
 
     async def _claim(
         self, room_id: str, preset_id: uuid.UUID | None, kind: str, session_id: uuid.UUID | None
@@ -353,7 +354,9 @@ class Worker:
     async def _dispatch(self, batch: _Batch) -> None:
         """Create the run's session `mx-<run id>` and post the first prompt."""
         outcomes = await self._attach(batch)
-        text = await self._render(batch, first=True, media=outcomes)
+        setting = await rules.get_room_settings(self._pool, batch.room_id)
+        text = await self._render(batch, setting, first=True, media=outcomes)
+        entrypoint = self._entrypoint(batch.room_id, setting)
         try:
             ref = await agent_runs.dispatch(
                 self._orchestrator,
@@ -363,12 +366,22 @@ class Worker:
                 self._marker(batch),
                 from_user=True,
                 attachments=_attachments(outcomes),
+                entrypoint=entrypoint,
             )
         except OrchestratorUnavailable as exc:
             self._unavailable(f"run {batch.ref.id}", exc)
             return
         except NotFound as exc:  # dispatch finished the run and its rows
             log.warning("run %s: %s %s", batch.ref.id, exc.status, exc.code)
+            return
+        except OverridesRefused as exc:  # dispatch finished the run; a retry would be refused too
+            log.warning(
+                "run %s: room %s overrides refused: %s %s",
+                batch.ref.id,
+                batch.room_id,
+                exc.code,
+                exc.fields,
+            )
             return
         except UsageQuotaRefused as exc:  # dispatch finished nothing
             await self._quota_hold(batch, exc)
@@ -378,6 +391,14 @@ class Worker:
             await self._store.finish(batch.ref.id, "failed", exc.code)
             return
         await self._delivered(batch, ref)
+
+    @staticmethod
+    def _entrypoint(room_id: str, setting: rules.RoomSettings | None) -> Entrypoint | None:
+        """The room's stored overrides as the create's entrypoint block; only a new session
+        carries them (a bound session keeps its spec, so `_deliver` never asks)."""
+        if setting is None or not setting.overrides:
+            return None
+        return Entrypoint("chat", room_id, setting.overrides, setting.overrides_by)
 
     async def _deliver(self, batch: _Batch) -> None:
         """Post the batch into the room's running session, with the preamble when the session
@@ -390,7 +411,8 @@ class Worker:
         async with self._pool.connection() as conn:
             seen = await runs.has_other_run(conn, session_id, batch.room_id, int(batch.ref.id))
         outcomes = await self._attach(batch)
-        text = await self._render(batch, first=not seen, media=outcomes)
+        setting = await rules.get_room_settings(self._pool, batch.room_id)
+        text = await self._render(batch, setting, first=not seen, media=outcomes)
         try:
             delivered = await agent_runs.deliver(
                 self._orchestrator,
@@ -508,13 +530,17 @@ class Worker:
         return outcomes
 
     async def _render(
-        self, batch: _Batch, *, first: bool, media: Sequence[inbound_media.Outcome] = ()
+        self,
+        batch: _Batch,
+        setting: rules.RoomSettings | None,
+        *,
+        first: bool,
+        media: Sequence[inbound_media.Outcome] = (),
     ) -> str:
         """The prompt of the batch; in a room flagged `anonymize_names` the room name and every
         sender are pseudonyms, no Facebook id and no original file name is shown (bodies stay as
         written)."""
         room = await directory.get_room(self._pool, batch.room_id)
-        setting = await rules.get_room_settings(self._pool, batch.room_id)
         room_name = room.name if room else None
         sender: Callable[[InboundRow], str] = prompt.sender_name
         facebook_id: Callable[[str], str | None] = self._facebook_id
