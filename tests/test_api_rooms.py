@@ -723,6 +723,11 @@ async def test_put_settings_overrides_round_trip(api, conn, fake):
         ({"image": "x", "env": {}}, ["image", "env"]),
         ({"usage_quota": {"five_hour_pct": 50, "extra": 1}}, ["usage_quota.extra"]),
         ({"resources": {"limits": {"cpu": "1"}, "volumes": []}}, ["resources.volumes"]),
+        ({"resources": {"limits": {"gpu": "1"}}}, ["resources.limits.gpu"]),
+        (
+            {"resources": {"requests": {"ephemeral-storage": "1Gi"}}},
+            ["resources.requests.ephemeral-storage"],
+        ),
     ],
 )
 async def test_put_settings_refuses_core_fields(api, conn, fake, overrides, fields):

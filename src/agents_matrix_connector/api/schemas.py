@@ -117,11 +117,21 @@ class UsageQuotaOverride(BaseModel):
     seven_day_soft_pct: int | None = Field(default=None, ge=1, le=100)
 
 
+class ResourceListOverride(BaseModel):
+    """cpu and memory only; any other key (gpu, ephemeral-storage, ...) is 422
+    `override_field_not_allowed`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cpu: str | None = None
+    memory: str | None = None
+
+
 class ResourcesOverride(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    requests: dict[str, str] = {}
-    limits: dict[str, str] = {}
+    requests: ResourceListOverride = ResourceListOverride()
+    limits: ResourceListOverride = ResourceListOverride()
 
 
 class RoomOverrides(BaseModel):

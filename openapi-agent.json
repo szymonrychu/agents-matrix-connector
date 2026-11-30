@@ -950,24 +950,46 @@
         "title": "ReactionIn",
         "type": "object"
       },
+      "ResourceListOverride": {
+        "additionalProperties": false,
+        "description": "cpu and memory only; any other key (gpu, ephemeral-storage, ...) is 422\n`override_field_not_allowed`.",
+        "properties": {
+          "cpu": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu"
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory"
+          }
+        },
+        "title": "ResourceListOverride",
+        "type": "object"
+      },
       "ResourcesOverride": {
         "additionalProperties": false,
         "properties": {
           "limits": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "default": {},
-            "title": "Limits",
-            "type": "object"
+            "$ref": "#/components/schemas/ResourceListOverride",
+            "default": {}
           },
           "requests": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "default": {},
-            "title": "Requests",
-            "type": "object"
+            "$ref": "#/components/schemas/ResourceListOverride",
+            "default": {}
           }
         },
         "title": "ResourcesOverride",
