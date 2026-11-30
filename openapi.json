@@ -454,7 +454,7 @@
         "type": "object"
       },
       "RoomAllowIn": {
-        "description": "As `RoomSettingsIn`: preset and trigger are stored as sent (omitted clears), a null\n`agents_may_initiate` keeps the stored flag.",
+        "description": "As `RoomSettingsIn`: an omitted preset or trigger keeps the stored one, null clears; a null\n`agents_may_initiate` keeps the stored flag.",
         "properties": {
           "agent_aliases": {
             "anyOf": [

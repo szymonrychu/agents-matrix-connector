@@ -1,6 +1,7 @@
 """The admin surface on the token-gated agent listener: rules and rooms for the superleader."""
 
 import json
+import uuid
 
 import httpx
 import pytest
@@ -11,6 +12,7 @@ from agents_matrix_connector.api.agent import ADMIN_PREFIX, CHAT_PREFIX, create_
 from agents_matrix_connector.db import rules
 
 ROOM_X = "!x:szymonrichert.pl"
+PRESET = uuid.UUID("00000000-0000-0000-0000-0000000000aa")
 
 
 @pytest.fixture
@@ -142,16 +144,17 @@ async def test_admin_allow_needs_bearer(admin, conn):
     assert r.json()["access"]["state"] == "allowed" and r.json()["rule_id"] > 0
 
 
-async def test_admin_settings_refuse_agents_may_send_files(admin, conn):
+@pytest.mark.parametrize("value", [True, False])
+async def test_admin_settings_accept_agents_may_send_files(admin, conn, value):
     client, headers = admin
     await seed(conn)
-    for value in (True, False, None):
-        r = await client.put(
-            f"/rooms/{DM}/settings", json={"agents_may_send_files": value}, headers=headers
-        )
-        assert r.status_code == 422, value
+    r = await client.put(
+        f"/rooms/{DM}/settings", json={"agents_may_send_files": value}, headers=headers
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["agents_may_send_files"] is value
     detail = await client.get(f"/rooms/{DM}", headers=headers)
-    assert detail.json()["agents_may_send_files"] is False
+    assert detail.json()["agents_may_send_files"] is value
 
 
 async def test_admin_settings_keep_agents_may_send_files(admin, conn, pool):
@@ -166,11 +169,38 @@ async def test_admin_settings_keep_agents_may_send_files(admin, conn, pool):
     assert (await client.get(f"/rooms/{DM}", headers=headers)).json()["agents_may_send_files"]
 
 
-def test_admin_openapi_body_has_no_files_flag():
+def test_admin_openapi_body_has_files_flag():
     from agents_matrix_connector.api import openapi
 
     schema = json.loads(openapi.export_agent())["components"]["schemas"]
-    assert "agents_may_send_files" not in schema["AdminRoomSettingsIn"]["properties"]
+    assert "agents_may_send_files" in schema["AdminRoomSettingsIn"]["properties"]
+
+
+@pytest.mark.parametrize("route", ["settings", "allow"])
+@pytest.mark.parametrize(
+    ("sent", "preset_kept", "trigger_kept"),
+    [
+        ({}, True, True),
+        ({"trigger": "mention"}, True, False),
+        ({"preset_id": None}, False, True),
+        ({"preset_id": None, "trigger": None}, False, False),
+    ],
+)
+async def test_admin_settings_and_allow_keep_omitted_preset_and_trigger(
+    admin, conn, pool, route, sent, preset_kept, trigger_kept
+):
+    client, headers = admin
+    await seed(conn)
+    stored = await rules.set_room_settings(pool, DM, preset_id=PRESET, trigger="all")
+    assert stored.preset_id == PRESET
+    if route == "settings":
+        r = await client.put(f"/rooms/{DM}/settings", json=sent, headers=headers)
+    else:
+        r = await client.post(f"/rooms/{DM}/allow", json=sent, headers=headers)
+    assert r.status_code == 200, r.text
+    after = await rules.get_room_settings(pool, DM)
+    assert (after.preset_id == PRESET) is preset_kept
+    assert (after.trigger == "all") is trigger_kept
 
 
 async def test_admin_notes_get_without_binding(admin, conn):

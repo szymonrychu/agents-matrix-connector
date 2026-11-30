@@ -111,18 +111,26 @@ async def get_room_settings(source: Source, room_id: str) -> RoomSettings | None
     return RoomSettings(*row[:4], tuple(row[4]), row[5])
 
 
+class _Keep:
+    """Marker: keep the stored value (an explicit None clears it)."""
+
+
+KEEP = _Keep()
+
+
 async def set_room_settings(
     pool: AsyncConnectionPool,
     room_id: str,
     *,
-    preset_id: uuid.UUID | None,
-    trigger: str | None,
+    preset_id: uuid.UUID | None | _Keep,
+    trigger: str | None | _Keep,
     agents_may_initiate: bool | None = None,
     anonymize_names: bool | None = None,
     agent_aliases: Sequence[str] | None = None,
     agents_may_send_files: bool | None = None,
 ) -> RoomSettings:
-    """Store the room's preset and trigger; a flag given as None keeps its stored value.
+    """Store the room's preset and trigger; `KEEP` keeps the stored one, None clears it.
+    A flag given as None keeps its stored value.
 
     A new row without a flag gets false. `agents_may_initiate` and `agents_may_send_files` are
     authorisation grants and `anonymize_names` a privacy switch, so a save that does not name
@@ -139,7 +147,10 @@ async def set_room_settings(
                     COALESCE(%(aliases)s::text[], '{}'),
                     COALESCE(%(files)s::boolean, false))
             ON CONFLICT (room_id) DO UPDATE
-            SET preset_id = EXCLUDED.preset_id, trigger = EXCLUDED.trigger,
+            SET preset_id = CASE WHEN %(keep_preset)s THEN room_settings.preset_id
+                                 ELSE EXCLUDED.preset_id END,
+                trigger = CASE WHEN %(keep_trigger)s THEN room_settings.trigger
+                               ELSE EXCLUDED.trigger END,
                 agents_may_initiate = COALESCE(%(flag)s::boolean,
                                                room_settings.agents_may_initiate),
                 anonymize_names = COALESCE(%(anon)s::boolean, room_settings.anonymize_names),
@@ -147,28 +158,31 @@ async def set_room_settings(
                 agents_may_send_files = COALESCE(%(files)s::boolean,
                                                  room_settings.agents_may_send_files),
                 updated_at = now()
-            RETURNING agents_may_initiate, anonymize_names, agent_aliases, agents_may_send_files
+            RETURNING preset_id, trigger, agents_may_initiate, anonymize_names, agent_aliases,
+                      agents_may_send_files
             """,
             {
                 "room": room_id,
-                "preset": preset_id,
-                "trigger": trigger,
+                "preset": None if isinstance(preset_id, _Keep) else preset_id,
+                "trigger": None if isinstance(trigger, _Keep) else trigger,
+                "keep_preset": isinstance(preset_id, _Keep),
+                "keep_trigger": isinstance(trigger, _Keep),
                 "flag": agents_may_initiate,
                 "anon": anonymize_names,
                 "aliases": None if agent_aliases is None else list(agent_aliases),
                 "files": agents_may_send_files,
             },
         )
-        flag, anon, aliases, files = await cur.fetchone()
-    return RoomSettings(preset_id, trigger, flag, anon, tuple(aliases), files)
+        preset, trig, flag, anon, aliases, files = await cur.fetchone()
+    return RoomSettings(preset, trig, flag, anon, tuple(aliases), files)
 
 
 async def allow_room(
     conn: psycopg.AsyncConnection,
     room_id: str,
     *,
-    preset_id: uuid.UUID | None,
-    trigger: str | None,
+    preset_id: uuid.UUID | None | _Keep,
+    trigger: str | None | _Keep,
     agents_may_initiate: bool | None,
     note: str,
     agent_aliases: Sequence[str] | None = None,
@@ -182,15 +196,20 @@ async def allow_room(
         VALUES (%(room)s, %(preset)s, %(trigger)s, COALESCE(%(flag)s::boolean, false),
                 COALESCE(%(aliases)s::text[], '{}'))
         ON CONFLICT (room_id) DO UPDATE
-        SET preset_id = EXCLUDED.preset_id, trigger = EXCLUDED.trigger,
+        SET preset_id = CASE WHEN %(keep_preset)s THEN room_settings.preset_id
+                             ELSE EXCLUDED.preset_id END,
+            trigger = CASE WHEN %(keep_trigger)s THEN room_settings.trigger
+                           ELSE EXCLUDED.trigger END,
             agents_may_initiate = COALESCE(%(flag)s::boolean, room_settings.agents_may_initiate),
             agent_aliases = COALESCE(%(aliases)s::text[], room_settings.agent_aliases),
             updated_at = now()
         """,
         {
             "room": room_id,
-            "preset": preset_id,
-            "trigger": trigger,
+            "preset": None if isinstance(preset_id, _Keep) else preset_id,
+            "trigger": None if isinstance(trigger, _Keep) else trigger,
+            "keep_preset": isinstance(preset_id, _Keep),
+            "keep_trigger": isinstance(trigger, _Keep),
             "flag": agents_may_initiate,
             "aliases": None if agent_aliases is None else list(agent_aliases),
         },

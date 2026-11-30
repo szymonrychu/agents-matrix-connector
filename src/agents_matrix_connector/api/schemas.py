@@ -107,7 +107,9 @@ class RoomDetail(RoomView):
 
 class _RoomSettingsBase(BaseModel):
     preset_id: uuid.UUID | None = None
+    """Omitted keeps the stored preset, an explicit null clears it."""
     trigger: Literal["all", "mention"] | None = None
+    """Omitted keeps the stored trigger, an explicit null clears it."""
     agents_may_initiate: bool | None = None
     """None (or omitted) keeps the stored value: the flag is an authorisation grant."""
     anonymize_names: bool | None = None
@@ -126,16 +128,15 @@ class RoomSettingsIn(_RoomSettingsBase):
     """None (or omitted) keeps the stored value: the flag is an authorisation grant."""
 
 
-class AdminRoomSettingsIn(_RoomSettingsBase):
-    """The agent admin body: as `RoomSettingsIn` without `agents_may_send_files`, which only the
-    web listener may set (an agent must not grant itself file sends); a request carrying it is
-    refused with 422 and a save leaves the stored value unchanged."""
+class AdminRoomSettingsIn(RoomSettingsIn):
+    """The agent admin body: as `RoomSettingsIn` (including `agents_may_send_files`, which the
+    superleader-only admin route may set since 2026-11-30); unknown fields are refused."""
 
     model_config = ConfigDict(extra="forbid")
 
 
 class RoomAllowIn(BaseModel):
-    """As `RoomSettingsIn`: preset and trigger are stored as sent (omitted clears), a null
+    """As `RoomSettingsIn`: an omitted preset or trigger keeps the stored one, null clears; a null
     `agents_may_initiate` keeps the stored flag."""
 
     preset_id: uuid.UUID | None = None
