@@ -217,7 +217,7 @@ One room (the fields of the list, `pending` included) with its `members` (`user_
 Body `{"preset_id": uuid|null, "trigger": "all"|"mention"|null, "agents_may_initiate":
 true|false|null, "anonymize_names": true|false|null, "agent_aliases": [string]|null,
 "agents_may_send_files": true|false|null}`: the room's preset and trigger override
-(null or omitted clears), whether agents may start a chat in the room while it is unbound
+(omitted keeps the stored value, null clears), whether agents may start a chat in the room while it is unbound
 (`agents_may_initiate`, off by default), whether the chat agent sees pseudonyms instead of
 the people's names (`anonymize_names`, off by default, see "Name anonymization") and whether
 agents may send workdir files to the room (`agents_may_send_files`, off by default, see "Agent
@@ -235,7 +235,7 @@ duplicates dropped); null or omitted keeps the stored list, `[]` clears it, an i
 ### `POST /matrix/api/v1/rooms/{room_id}/allow`
 
 Allow and configure a room in one call. Body as `PUT .../settings` (`preset_id`, `trigger`
-stored as sent, `agents_may_initiate` null keeps the stored flag, `agent_aliases` null keeps the stored list).
+omitted keep the stored value, null clears; `agents_may_initiate` null keeps the stored flag, `agent_aliases` null keeps the stored list).
 One transaction stores the
 settings and an `allow/room` rule for the room id (an existing one is reused, so a second call
 adds nothing) and, when the room is a Messenger message request or still at membership
@@ -659,9 +659,8 @@ The room's history view for the superleader: the same page, query and ids as `GE
 
 ### `PUT /chat/v1/admin/rooms/{room_id}/settings`
 
-As `PUT /matrix/api/v1/rooms/{room_id}/settings` without `agents_may_send_files`: only the
-web listener may set that flag, so an agent body carrying it is 422 `invalid_request` and a save
-leaves the stored value unchanged.
+As `PUT /matrix/api/v1/rooms/{room_id}/settings`, including `agents_may_send_files` (since
+2026-11-30; the route is relayed for superleaders only). Unknown fields are 422 `invalid_request`.
 
 ### `GET /chat/v1/admin/rooms/{room_id}/notes`
 

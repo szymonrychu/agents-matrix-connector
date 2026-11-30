@@ -45,7 +45,7 @@
       },
       "AdminRoomSettingsIn": {
         "additionalProperties": false,
-        "description": "The agent admin body: as `RoomSettingsIn` without `agents_may_send_files`, which only the\nweb listener may set (an agent must not grant itself file sends); a request carrying it is\nrefused with 422 and a save leaves the stored value unchanged.",
+        "description": "The agent admin body: as `RoomSettingsIn` (including `agents_may_send_files`, which the\nsuperleader-only admin route may set since 2026-11-30); unknown fields are refused.",
         "properties": {
           "agent_aliases": {
             "anyOf": [
@@ -71,6 +71,17 @@
               }
             ],
             "title": "Agents May Initiate"
+          },
+          "agents_may_send_files": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agents May Send Files"
           },
           "anonymize_names": {
             "anyOf": [
@@ -930,7 +941,7 @@
         "type": "object"
       },
       "RoomAllowIn": {
-        "description": "As `RoomSettingsIn`: preset and trigger are stored as sent (omitted clears), a null\n`agents_may_initiate` keeps the stored flag.",
+        "description": "As `RoomSettingsIn`: an omitted preset or trigger keeps the stored one, null clears; a null\n`agents_may_initiate` keeps the stored flag.",
         "properties": {
           "agent_aliases": {
             "anyOf": [

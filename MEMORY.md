@@ -643,3 +643,14 @@ Chat history and attachment fetch (T-420, release v0.16.0). Why each choice:
   baselined with noqa (19 lines); no new complexity noqa.
 - `scripts/next_version.py` is replaced by `pipx run --spec git+...agents-common@v0.23.0
   next-version` in the release job; same output (2.0.3) checked before deletion.
+
+## Chat files setting via MCP (2026-11-30, T-867)
+
+- Supersedes the old rule that the admin settings body refuses `agents_may_send_files`: the
+  superleader may now set it through `PUT /chat/v1/admin/rooms/{room_id}/settings`. Why: Szymon
+  (m4116) ordered it; the orchestrator relays that route only for superleaders (scope.py), so an
+  ordinary agent still cannot grant itself file sends. `AdminRoomSettingsIn` is now
+  `RoomSettingsIn` with extra=forbid.
+- `PUT .../settings` and `POST .../allow` keep the stored `preset_id` and `trigger` when the body
+  omits them (pydantic `model_fields_set` -> `rules.KEEP`); an explicit null clears. The web UI
+  always sends explicit nulls on settings, and does not call allow, so it is unaffected.

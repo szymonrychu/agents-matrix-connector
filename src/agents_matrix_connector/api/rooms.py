@@ -116,10 +116,15 @@ def _parse_cursor(raw: str) -> tuple[str, int]:
     return direction, int(number)
 
 
+def _given(body: RoomSettingsIn | RoomAllowIn, field: str):
+    """The body's value for `field`; `rules.KEEP` when the client omitted it (null clears)."""
+    return getattr(body, field) if field in body.model_fields_set else rules.KEEP
+
+
 def build_rooms_router(  # noqa: C901, PLR0915
     pool: AsyncConnectionPool, orchestrator, settings: ApiSettings, *, admin: bool = False
 ) -> APIRouter:
-    """`admin` swaps the settings body for `AdminRoomSettingsIn` (no `agents_may_send_files`)."""
+    """`admin` swaps the settings body for `AdminRoomSettingsIn` (unknown fields refused)."""
     router = APIRouter()
     puppet = re.compile(settings.puppet_pattern)
     bridge_server = settings.user_id.split(":", 1)[1]
@@ -273,20 +278,18 @@ def build_rooms_router(  # noqa: C901, PLR0915
         room = await require_room(room_id)
         return await detail(room, await rules.list_rules(pool))
 
-    async def store_settings(
-        room_id: str, body: RoomSettingsIn | AdminRoomSettingsIn
-    ) -> RoomDetail:
+    async def store_settings(room_id: str, body: RoomSettingsIn) -> RoomDetail:
         await require_room(room_id)
         await check_preset(body.preset_id)
         await rules.set_room_settings(
             pool,
             room_id,
-            preset_id=body.preset_id,
-            trigger=body.trigger,
+            preset_id=_given(body, "preset_id"),
+            trigger=_given(body, "trigger"),
             agents_may_initiate=body.agents_may_initiate,
             anonymize_names=body.anonymize_names,
             agent_aliases=body.agent_aliases,
-            agents_may_send_files=getattr(body, "agents_may_send_files", None),
+            agents_may_send_files=body.agents_may_send_files,
         )
         return await detail(await require_room(room_id), await rules.list_rules(pool))
 
@@ -351,8 +354,8 @@ def build_rooms_router(  # noqa: C901, PLR0915
             rule_id = await rules.allow_room(
                 conn,
                 room_id,
-                preset_id=body.preset_id,
-                trigger=body.trigger,
+                preset_id=_given(body, "preset_id"),
+                trigger=_given(body, "trigger"),
                 agents_may_initiate=body.agents_may_initiate,
                 note=note,
                 agent_aliases=body.agent_aliases,

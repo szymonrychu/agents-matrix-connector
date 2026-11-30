@@ -203,7 +203,7 @@ async def test_room_settings_flag_omitted_keeps_value(api, conn, fake):
 
     null = await api.put(room_path(DM, "/settings"), json={"agents_may_initiate": None})
     assert null.json()["agents_may_initiate"] is True
-    assert null.json()["preset_id"] is None and null.json()["trigger"] is None
+    assert null.json()["preset_id"] == str(preset.id) and null.json()["trigger"] == "all"
     assert await _stored_flag(conn, DM) is True
 
     cleared = await api.put(room_path(DM, "/settings"), json={"agents_may_initiate": False})
