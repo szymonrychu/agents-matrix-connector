@@ -93,6 +93,28 @@ async def test_admin_room_settings_aliases(admin, conn):
     assert put.status_code == 200 and put.json()["agent_aliases"] == ["bot"]
 
 
+async def test_admin_overrides_are_checked_and_stored_as_agent(admin, conn, fake):
+    client, headers = admin
+    await seed(conn)
+    preset = fake.add_preset("chat")
+    body = {"preset_id": str(preset.id), "overrides": {"usage_quota": {"five_hour_pct": 90}}}
+
+    fake.refuse_overrides(403, "override_not_tighter", ["usage_quota"])
+    refused = await client.put(f"/rooms/{DM}/settings", json=body, headers=headers)
+    assert refused.status_code == 403
+    assert refused.json()["error"]["code"] == "override_not_tighter"
+    assert refused.json()["error"]["fields"] == ["usage_quota"]
+    assert fake.override_checks[-1]["written_by"] == "agent"
+    cur = await conn.execute("SELECT count(*) FROM room_settings WHERE room_id = %s", (DM,))
+    assert (await cur.fetchone())[0] == 0
+
+    fake.accept_overrides()
+    saved = await client.put(f"/rooms/{DM}/settings", json=body, headers=headers)
+    assert saved.status_code == 200
+    assert saved.json()["overrides_by"] == "agent"
+    assert saved.json()["overrides"] == {"usage_quota": {"five_hour_pct": 90}}
+
+
 async def test_unknown_preset_goes_through_the_orchestrator(admin, conn):
     client, headers = admin
     await seed(conn)

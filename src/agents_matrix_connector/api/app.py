@@ -72,6 +72,16 @@ class SourceAllowlist:
         )
 
 
+def _forbidden_override_fields(errors: list[Any]) -> list[str]:
+    """The keys of unknown fields under a body's `overrides` (nested ones dotted), in order."""
+    fields = []
+    for err in errors:
+        loc = [str(part) for part in err.get("loc", ())]
+        if err.get("type") == "extra_forbidden" and "overrides" in loc:
+            fields.append(".".join(loc[loc.index("overrides") + 1 :]))
+    return fields
+
+
 def add_error_handlers(app: FastAPI) -> None:
     """Answer every error as `{error: {code, message}}`; shared by the UI and agent apps."""
 
@@ -81,7 +91,16 @@ def add_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def _invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
-        first = exc.errors()[0] if exc.errors() else {}
+        errors = exc.errors()
+        fields = _forbidden_override_fields(errors)
+        if fields:
+            return error_response(
+                422,
+                "override_field_not_allowed",
+                f"overrides: not overridable: {', '.join(fields)}",
+                extra={"fields": fields},
+            )
+        first = errors[0] if errors else {}
         where = ".".join(
             str(part) for part in first.get("loc", ()) if part not in ("body", "query")
         )

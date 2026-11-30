@@ -11,10 +11,12 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 import psycopg
 from psycopg import errors
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
 from agents_matrix_connector import policy
@@ -45,6 +47,8 @@ class RoomSettings:
     anonymize_names: bool = False
     agent_aliases: tuple[str, ...] = ()
     agents_may_send_files: bool = False
+    overrides: dict[str, Any] | None = None
+    overrides_by: str | None = None
 
 
 @asynccontextmanager
@@ -102,13 +106,14 @@ async def get_room_settings(source: Source, room_id: str) -> RoomSettings | None
     async with _conn(source) as conn:
         cur = await conn.execute(
             "SELECT preset_id, trigger, agents_may_initiate, anonymize_names, agent_aliases,"
-            " agents_may_send_files FROM room_settings WHERE room_id = %s",
+            " agents_may_send_files, overrides, overrides_by FROM room_settings"
+            " WHERE room_id = %s",
             (room_id,),
         )
         row = await cur.fetchone()
     if row is None:
         return None
-    return RoomSettings(*row[:4], tuple(row[4]), row[5])
+    return RoomSettings(*row[:4], tuple(row[4]), *row[5:])
 
 
 class _Keep:
@@ -128,6 +133,8 @@ async def set_room_settings(
     anonymize_names: bool | None = None,
     agent_aliases: Sequence[str] | None = None,
     agents_may_send_files: bool | None = None,
+    overrides: dict[str, Any] | None = None,
+    overrides_by: str | None = None,
 ) -> RoomSettings:
     """Store the room's preset and trigger; `KEEP` keeps the stored one, None clears it.
     A flag given as None keeps its stored value.
@@ -136,16 +143,20 @@ async def set_room_settings(
     authorisation grants and `anonymize_names` a privacy switch, so a save that does not name
     one never changes it.
     `agent_aliases` given as None keeps the stored list, a list (even empty) replaces it.
+    `overrides` given as None keeps the stored overrides and their writer, an object replaces
+    both (`overrides_by` names the writer), `{}` clears both.
     """
     async with pool.connection() as conn:
         cur = await conn.execute(
             """
             INSERT INTO room_settings (room_id, preset_id, trigger, agents_may_initiate,
-                                       anonymize_names, agent_aliases, agents_may_send_files)
+                                       anonymize_names, agent_aliases, agents_may_send_files,
+                                       overrides, overrides_by)
             VALUES (%(room)s, %(preset)s, %(trigger)s, COALESCE(%(flag)s::boolean, false),
                     COALESCE(%(anon)s::boolean, false),
                     COALESCE(%(aliases)s::text[], '{}'),
-                    COALESCE(%(files)s::boolean, false))
+                    COALESCE(%(files)s::boolean, false),
+                    %(overrides)s, %(by)s)
             ON CONFLICT (room_id) DO UPDATE
             SET preset_id = CASE WHEN %(keep_preset)s THEN room_settings.preset_id
                                  ELSE EXCLUDED.preset_id END,
@@ -157,9 +168,13 @@ async def set_room_settings(
                 agent_aliases = COALESCE(%(aliases)s::text[], room_settings.agent_aliases),
                 agents_may_send_files = COALESCE(%(files)s::boolean,
                                                  room_settings.agents_may_send_files),
+                overrides = CASE WHEN %(keep_overrides)s THEN room_settings.overrides
+                                 ELSE EXCLUDED.overrides END,
+                overrides_by = CASE WHEN %(keep_overrides)s THEN room_settings.overrides_by
+                                    ELSE EXCLUDED.overrides_by END,
                 updated_at = now()
             RETURNING preset_id, trigger, agents_may_initiate, anonymize_names, agent_aliases,
-                      agents_may_send_files
+                      agents_may_send_files, overrides, overrides_by
             """,
             {
                 "room": room_id,
@@ -171,10 +186,13 @@ async def set_room_settings(
                 "anon": anonymize_names,
                 "aliases": None if agent_aliases is None else list(agent_aliases),
                 "files": agents_may_send_files,
+                "keep_overrides": overrides is None,
+                "overrides": Jsonb(overrides) if overrides else None,
+                "by": overrides_by if overrides else None,
             },
         )
-        preset, trig, flag, anon, aliases, files = await cur.fetchone()
-    return RoomSettings(preset, trig, flag, anon, tuple(aliases), files)
+        preset, trig, flag, anon, aliases, files, stored, by = await cur.fetchone()
+    return RoomSettings(preset, trig, flag, anon, tuple(aliases), files, stored, by)
 
 
 async def allow_room(

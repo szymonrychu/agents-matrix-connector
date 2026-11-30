@@ -453,6 +453,29 @@
         "title": "PendingView",
         "type": "object"
       },
+      "ResourcesOverride": {
+        "additionalProperties": false,
+        "properties": {
+          "limits": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Limits",
+            "type": "object"
+          },
+          "requests": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Requests",
+            "type": "object"
+          }
+        },
+        "title": "ResourcesOverride",
+        "type": "object"
+      },
       "RoomAllowIn": {
         "description": "As `RoomSettingsIn`: an omitted preset or trigger keeps the stored one, null clears; a null\n`agents_may_initiate` keeps the stored flag.",
         "properties": {
@@ -645,6 +668,33 @@
             ],
             "title": "Name"
           },
+          "overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overrides"
+          },
+          "overrides_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "user",
+                  "agent"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overrides By"
+          },
           "pending": {
             "$ref": "#/components/schemas/PendingView"
           },
@@ -716,6 +766,8 @@
           "anonymize_names",
           "agent_aliases",
           "agents_may_send_files",
+          "overrides",
+          "overrides_by",
           "session",
           "binding",
           "last_event_at",
@@ -850,6 +902,33 @@
             ],
             "title": "Name"
           },
+          "overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overrides"
+          },
+          "overrides_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "user",
+                  "agent"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overrides By"
+          },
           "pending": {
             "$ref": "#/components/schemas/PendingView"
           },
@@ -917,6 +996,8 @@
           "anonymize_names",
           "agent_aliases",
           "agents_may_send_files",
+          "overrides",
+          "overrides_by",
           "session",
           "binding",
           "last_event_at",
@@ -925,6 +1006,104 @@
           "members"
         ],
         "title": "RoomDetail",
+        "type": "object"
+      },
+      "RoomOverrides": {
+        "additionalProperties": false,
+        "description": "The session fields a room may override over its preset when a new session is created.\n\nAny other key is 422 `override_field_not_allowed`. A field left out or null inherits the\npreset; `start_prompt` replaces it (empty: no start message), `start_prompt_append` is joined\nafter it; `usage_quota` and `resources` replace the preset's object whole. The orchestrator\nstays the authority on the values (ceilings, privileged presets): see the save-time check.",
+        "properties": {
+          "effort": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
+          "max_replicas": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Replicas"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "replicas": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replicas"
+          },
+          "resources": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResourcesOverride"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Prompt"
+          },
+          "start_prompt_append": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Prompt Append"
+          },
+          "usage_quota": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageQuotaOverride"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "RoomOverrides",
         "type": "object"
       },
       "RoomSettingsIn": {
@@ -975,6 +1154,16 @@
               }
             ],
             "title": "Anonymize Names"
+          },
+          "overrides": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoomOverrides"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "preset_id": {
             "anyOf": [
@@ -1122,6 +1311,33 @@
             ],
             "title": "Name"
           },
+          "overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overrides"
+          },
+          "overrides_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "user",
+                  "agent"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overrides By"
+          },
           "pending": {
             "$ref": "#/components/schemas/PendingView"
           },
@@ -1189,6 +1405,8 @@
           "anonymize_names",
           "agent_aliases",
           "agents_may_send_files",
+          "overrides",
+          "overrides_by",
           "session",
           "binding",
           "last_event_at",
@@ -1564,6 +1782,52 @@
           "variables"
         ],
         "title": "TemplatePreviewView",
+        "type": "object"
+      },
+      "UsageQuotaOverride": {
+        "additionalProperties": false,
+        "properties": {
+          "five_hour_pct": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Five Hour Pct"
+          },
+          "seven_day_pct": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seven Day Pct"
+          },
+          "seven_day_soft_pct": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seven Day Soft Pct"
+          }
+        },
+        "title": "UsageQuotaOverride",
         "type": "object"
       },
       "UserView": {

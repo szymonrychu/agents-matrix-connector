@@ -683,3 +683,118 @@ async def test_messages_view_media_fields(api, conn):
     room_messages = (await api.get(room_path(DM, "/messages"))).json()
     answer = next(m for m in room_messages if m["body"] == "answer 4")
     assert answer["media_status"] is None
+
+
+async def _stored_overrides(conn, room_id):
+    cur = await conn.execute(
+        "SELECT overrides, overrides_by FROM room_settings WHERE room_id = %s", (room_id,)
+    )
+    return await cur.fetchone()
+
+
+async def test_put_settings_overrides_round_trip(api, conn, fake):
+    await seed(conn)
+    preset = fake.add_preset("chat")
+    body = {"preset_id": str(preset.id), "overrides": {"replicas": 2, "start_prompt": ""}}
+    saved = await api.put(room_path(GRP, "/settings"), json=body)
+    assert saved.status_code == 200
+    assert saved.json()["overrides"] == {"replicas": 2, "start_prompt": ""}
+    assert saved.json()["overrides_by"] == "user"
+    assert fake.override_checks == [
+        {"overrides": {"replicas": 2, "start_prompt": ""}, "written_by": "user"}
+    ]
+    assert (await _listed(api, GRP))["overrides"] == {"replicas": 2, "start_prompt": ""}
+
+    # Omitted and null keep the stored overrides, an object replaces, {} clears.
+    await api.put(room_path(GRP, "/settings"), json={"trigger": "all"})
+    await api.put(room_path(GRP, "/settings"), json={"overrides": None})
+    assert await _stored_overrides(conn, GRP) == ({"replicas": 2, "start_prompt": ""}, "user")
+    await api.put(room_path(GRP, "/settings"), json={"overrides": {"effort": "high"}})
+    assert await _stored_overrides(conn, GRP) == ({"effort": "high"}, "user")
+    cleared = await api.put(room_path(GRP, "/settings"), json={"overrides": {}})
+    assert cleared.json()["overrides"] is None and cleared.json()["overrides_by"] is None
+    assert await _stored_overrides(conn, GRP) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "fields"),
+    [
+        ({"wrapper": {"permission_mode": "bypass"}}, ["wrapper"]),
+        ({"image": "x", "env": {}}, ["image", "env"]),
+        ({"usage_quota": {"five_hour_pct": 50, "extra": 1}}, ["usage_quota.extra"]),
+        ({"resources": {"limits": {"cpu": "1"}, "volumes": []}}, ["resources.volumes"]),
+    ],
+)
+async def test_put_settings_refuses_core_fields(api, conn, fake, overrides, fields):
+    await seed(conn)
+    preset = fake.add_preset("chat")
+    r = await api.put(
+        room_path(GRP, "/settings"), json={"preset_id": str(preset.id), "overrides": overrides}
+    )
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "override_field_not_allowed"
+    assert r.json()["error"]["fields"] == fields
+    assert await _stored_overrides(conn, GRP) is None
+
+
+async def test_put_settings_overrides_need_a_preset(api, conn):
+    await seed(conn)
+    r = await api.put(room_path(GRP, "/settings"), json={"overrides": {"replicas": 2}})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "overrides_need_preset"
+    assert await _stored_overrides(conn, GRP) is None
+
+
+async def test_put_settings_overrides_use_the_default_preset(api, conn, fake):
+    await seed(conn)
+    preset = fake.add_preset("chat")
+    await conn.execute("UPDATE settings SET default_preset_id = %s WHERE id = 1", (preset.id,))
+    r = await api.put(room_path(GRP, "/settings"), json={"overrides": {"replicas": 2}})
+    assert r.status_code == 200 and r.json()["overrides"] == {"replicas": 2}
+
+
+async def test_put_settings_orchestrator_refusal_stores_nothing(api, conn, fake):
+    await seed(conn)
+    preset = fake.add_preset("chat")
+    fake.refuse_overrides(422, "overrides_replicas_above_max", ["replicas"])
+    r = await api.put(
+        room_path(GRP, "/settings"),
+        json={"preset_id": str(preset.id), "overrides": {"replicas": 9}},
+    )
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "overrides_replicas_above_max"
+    assert r.json()["error"]["fields"] == ["replicas"]
+    assert await _stored_overrides(conn, GRP) is None
+
+
+async def test_put_settings_unchanged_overrides_keep_writer_and_skip_the_check(api, conn, fake):
+    await seed(conn)
+    preset = fake.add_preset("chat")
+    await conn.execute(
+        "INSERT INTO room_settings (room_id, preset_id, overrides, overrides_by)"
+        " VALUES (%s, %s, '{\"replicas\": 2}', 'agent')",
+        (GRP, preset.id),
+    )
+    fake.refuse_overrides(403, "override_not_tighter", ["replicas"])
+
+    same = await api.put(room_path(GRP, "/settings"), json={"overrides": {"replicas": 2}})
+    assert same.status_code == 200 and same.json()["overrides_by"] == "agent"
+    assert fake.override_checks == []
+
+    changed = await api.put(room_path(GRP, "/settings"), json={"overrides": {"replicas": 3}})
+    assert changed.status_code == 403
+    assert await _stored_overrides(conn, GRP) == ({"replicas": 2}, "agent")
+
+
+async def test_put_settings_empty_nested_overrides_clear(api, conn, fake):
+    await seed(conn)
+    preset = fake.add_preset("chat")
+    await api.put(
+        room_path(GRP, "/settings"),
+        json={"preset_id": str(preset.id), "overrides": {"replicas": 2}},
+    )
+    cleared = await api.put(
+        room_path(GRP, "/settings"),
+        json={"overrides": {"usage_quota": {}, "resources": {"requests": {}, "limits": {}}}},
+    )
+    assert cleared.status_code == 200 and cleared.json()["overrides"] is None
+    assert await _stored_overrides(conn, GRP) == (None, None)

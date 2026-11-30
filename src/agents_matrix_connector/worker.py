@@ -54,10 +54,12 @@ from agents_common import runs as agent_runs
 from agents_common.db.queue import transition
 from agents_common.orchestrator import (
     Attachment,
+    Entrypoint,
     NotFound,
     OrchestratorClient,
     OrchestratorError,
     OrchestratorUnavailable,
+    OverridesRefused,
     Session,
     UsageQuotaRefused,
 )
@@ -354,6 +356,7 @@ class Worker:
         """Create the run's session `mx-<run id>` and post the first prompt."""
         outcomes = await self._attach(batch)
         text = await self._render(batch, first=True, media=outcomes)
+        entrypoint = await self._entrypoint(batch.room_id)
         try:
             ref = await agent_runs.dispatch(
                 self._orchestrator,
@@ -363,12 +366,16 @@ class Worker:
                 self._marker(batch),
                 from_user=True,
                 attachments=_attachments(outcomes),
+                entrypoint=entrypoint,
             )
         except OrchestratorUnavailable as exc:
             self._unavailable(f"run {batch.ref.id}", exc)
             return
         except NotFound as exc:  # dispatch finished the run and its rows
             log.warning("run %s: %s %s", batch.ref.id, exc.status, exc.code)
+            return
+        except OverridesRefused as exc:  # dispatch finished the run; a retry would be refused too
+            log.warning("run %s: room overrides refused: %s %s", batch.ref.id, exc.code, exc.fields)
             return
         except UsageQuotaRefused as exc:  # dispatch finished nothing
             await self._quota_hold(batch, exc)
@@ -378,6 +385,14 @@ class Worker:
             await self._store.finish(batch.ref.id, "failed", exc.code)
             return
         await self._delivered(batch, ref)
+
+    async def _entrypoint(self, room_id: str) -> Entrypoint | None:
+        """The room's stored overrides as the create's entrypoint block; only a new session
+        carries them (a bound session keeps its spec, so `_deliver` never asks)."""
+        setting = await rules.get_room_settings(self._pool, room_id)
+        if setting is None or not setting.overrides:
+            return None
+        return Entrypoint("chat", room_id, setting.overrides, setting.overrides_by)
 
     async def _deliver(self, batch: _Batch) -> None:
         """Post the batch into the room's running session, with the preamble when the session
