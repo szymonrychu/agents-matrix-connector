@@ -146,11 +146,18 @@ class RoomOverrides(BaseModel):
 
     def normalized(self) -> dict[str, Any]:
         """The set fields only: a nested object left empty (an empty usage_quota, resources with
-        no requests and limits) inherits like an absent one, so it is dropped; nothing left is
-        `{}`, which clears the room's overrides."""
+        no requests and limits, resource quantities given as "") and an empty `start_prompt_append`
+        inherit like an absent field, so they are dropped; nothing left is `{}`, which clears the
+        room's overrides. An empty `start_prompt` stays: it means no start message."""
         out = self.model_dump(exclude_none=True)
         if "resources" in out:
+            out["resources"] = {
+                kind: {name: qty for name, qty in quantities.items() if qty != ""}
+                for kind, quantities in out["resources"].items()
+            }
             out["resources"] = {k: v for k, v in out["resources"].items() if v}
+        if out.get("start_prompt_append") == "":
+            del out["start_prompt_append"]
         return {k: v for k, v in out.items() if v != {}}
 
 

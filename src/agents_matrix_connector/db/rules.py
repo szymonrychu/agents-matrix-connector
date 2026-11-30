@@ -51,6 +51,11 @@ class RoomSettings:
     overrides_by: str | None = None
 
 
+def effective_preset(setting: RoomSettings | None, default: uuid.UUID | None) -> uuid.UUID | None:
+    """The room's own preset, else the default one."""
+    return (setting.preset_id if setting else None) or default
+
+
 @asynccontextmanager
 async def _conn(source: Source) -> AsyncIterator[psycopg.AsyncConnection]:
     if isinstance(source, AsyncConnectionPool):
@@ -124,7 +129,7 @@ KEEP = _Keep()
 
 
 async def set_room_settings(
-    pool: AsyncConnectionPool,
+    source: Source,
     room_id: str,
     *,
     preset_id: uuid.UUID | None | _Keep,
@@ -146,7 +151,7 @@ async def set_room_settings(
     `overrides` given as None keeps the stored overrides and their writer, an object replaces
     both (`overrides_by` names the writer), `{}` clears both.
     """
-    async with pool.connection() as conn:
+    async with _conn(source) as conn:
         cur = await conn.execute(
             """
             INSERT INTO room_settings (room_id, preset_id, trigger, agents_may_initiate,
@@ -204,15 +209,18 @@ async def allow_room(
     agents_may_initiate: bool | None,
     note: str,
     agent_aliases: Sequence[str] | None = None,
+    overrides: dict[str, Any] | None = None,
+    overrides_by: str | None = None,
 ) -> int:
-    """In the caller's transaction: store the room settings (as `set_room_settings`) and the
-    `allow/room` rule for the room id, reusing an existing one. Returns the rule id."""
+    """In the caller's transaction: store the room settings (as `set_room_settings`, with the
+    same `overrides` semantics) and the `allow/room` rule for the room id, reusing an existing
+    one. Returns the rule id."""
     await conn.execute(
         """
         INSERT INTO room_settings (room_id, preset_id, trigger, agents_may_initiate,
-                                   agent_aliases)
+                                   agent_aliases, overrides, overrides_by)
         VALUES (%(room)s, %(preset)s, %(trigger)s, COALESCE(%(flag)s::boolean, false),
-                COALESCE(%(aliases)s::text[], '{}'))
+                COALESCE(%(aliases)s::text[], '{}'), %(overrides)s, %(by)s)
         ON CONFLICT (room_id) DO UPDATE
         SET preset_id = CASE WHEN %(keep_preset)s THEN room_settings.preset_id
                              ELSE EXCLUDED.preset_id END,
@@ -220,6 +228,10 @@ async def allow_room(
                            ELSE EXCLUDED.trigger END,
             agents_may_initiate = COALESCE(%(flag)s::boolean, room_settings.agents_may_initiate),
             agent_aliases = COALESCE(%(aliases)s::text[], room_settings.agent_aliases),
+            overrides = CASE WHEN %(keep_overrides)s THEN room_settings.overrides
+                             ELSE EXCLUDED.overrides END,
+            overrides_by = CASE WHEN %(keep_overrides)s THEN room_settings.overrides_by
+                                ELSE EXCLUDED.overrides_by END,
             updated_at = now()
         """,
         {
@@ -230,6 +242,9 @@ async def allow_room(
             "keep_trigger": isinstance(trigger, _Keep),
             "flag": agents_may_initiate,
             "aliases": None if agent_aliases is None else list(agent_aliases),
+            "keep_overrides": overrides is None,
+            "overrides": Jsonb(overrides) if overrides else None,
+            "by": overrides_by if overrides else None,
         },
     )
     list_, kind, value = policy.validate_rule("allow", "room", room_id)

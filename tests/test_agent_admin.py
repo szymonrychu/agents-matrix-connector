@@ -277,3 +277,27 @@ async def test_admin_notes_need_bearer(admin, conn):
         f"/rooms/{DM}/notes/sections/requests", json={"body": "x", "expected_version": 0}
     )
     assert r.status_code == 401
+
+
+@pytest.mark.parametrize("route", ["settings", "allow"])
+async def test_agent_preset_move_rechecks_user_overrides_as_agent(admin, conn, fake, route):
+    client, headers = admin
+    await seed(conn)
+    old, new = fake.add_preset("old"), fake.add_preset("new")
+    await conn.execute(
+        "INSERT INTO room_settings (room_id, preset_id, overrides, overrides_by)"
+        " VALUES (%s, %s, '{\"replicas\": 2}', 'user')",
+        (DM, old.id),
+    )
+    call = client.put if route == "settings" else client.post
+    fake.refuse_overrides(403, "override_not_tighter", ["replicas"])
+    refused = await call(f"/rooms/{DM}/{route}", json={"preset_id": str(new.id)}, headers=headers)
+    assert refused.status_code == 403
+    assert refused.json()["error"]["code"] == "override_not_tighter"
+    assert fake.override_checks[-1]["written_by"] == "agent"
+    cur = await conn.execute("SELECT overrides_by FROM room_settings WHERE room_id = %s", (DM,))
+    assert (await cur.fetchone())[0] == "user"
+
+    fake.accept_overrides()
+    ok = await call(f"/rooms/{DM}/{route}", json={"preset_id": str(new.id)}, headers=headers)
+    assert ok.status_code == 200 and ok.json()["overrides_by"] == "agent"

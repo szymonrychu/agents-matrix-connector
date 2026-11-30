@@ -93,20 +93,19 @@ def add_error_handlers(app: FastAPI) -> None:
     async def _invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
         errors = exc.errors()
         fields = _forbidden_override_fields(errors)
-        if fields:
+        if fields and len(fields) == len(errors):
             return error_response(
                 422,
                 "override_field_not_allowed",
                 f"overrides: not overridable: {', '.join(fields)}",
                 extra={"fields": fields},
             )
-        first = errors[0] if errors else {}
-        where = ".".join(
-            str(part) for part in first.get("loc", ()) if part not in ("body", "query")
-        )
-        return error_response(
-            422, "invalid_request", f"{where}: {first.get('msg', 'invalid request')}"
-        )
+        parts = [
+            ".".join(str(p) for p in err.get("loc", ()) if p not in ("body", "query"))
+            + f": {err.get('msg', 'invalid request')}"
+            for err in errors
+        ]
+        return error_response(422, "invalid_request", "; ".join(parts) or "invalid request")
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(request: Request, exc: StarletteHTTPException) -> JSONResponse:

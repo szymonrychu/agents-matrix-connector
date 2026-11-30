@@ -798,3 +798,70 @@ async def test_put_settings_empty_nested_overrides_clear(api, conn, fake):
     )
     assert cleared.status_code == 200 and cleared.json()["overrides"] is None
     assert await _stored_overrides(conn, GRP) == (None, None)
+
+
+async def _room_with_overrides(conn, fake, by="user"):
+    """A seeded room bound to preset A with stored overrides written by `by`."""
+    await seed(conn)
+    old, new = fake.add_preset("old"), fake.add_preset("new")
+    await conn.execute(
+        "INSERT INTO room_settings (room_id, preset_id, overrides, overrides_by)"
+        " VALUES (%s, %s, '{\"replicas\": 2}', %s)",
+        (GRP, old.id, by),
+    )
+    return old, new
+
+
+async def test_put_settings_preset_change_rechecks_kept_overrides(api, conn, fake):
+    _, new = await _room_with_overrides(conn, fake)
+    fake.refuse_overrides(422, "overrides_replicas_above_max", ["replicas"])
+    r = await api.put(room_path(GRP, "/settings"), json={"preset_id": str(new.id)})
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "overrides_replicas_above_max"
+    assert await _stored_overrides(conn, GRP) == ({"replicas": 2}, "user")
+
+    # Equal overrides sent along with the new preset are re-checked too.
+    r = await api.put(
+        room_path(GRP, "/settings"),
+        json={"preset_id": str(new.id), "overrides": {"replicas": 2}},
+    )
+    assert r.status_code == 422
+
+    fake.accept_overrides()
+    ok = await api.put(room_path(GRP, "/settings"), json={"preset_id": str(new.id)})
+    assert ok.status_code == 200 and ok.json()["overrides_by"] == "user"
+    assert fake.override_checks[-1]["written_by"] == "user"
+
+
+async def test_validation_mixed_errors_are_a_plain_invalid_request(api, conn, fake):
+    await seed(conn)
+    preset = fake.add_preset("chat")
+    r = await api.put(
+        room_path(GRP, "/settings"),
+        json={"preset_id": str(preset.id), "overrides": {"image": "x", "replicas": 0}},
+    )
+    assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_request"
+    assert "replicas" in r.json()["error"]["message"] and "image" in r.json()["error"]["message"]
+
+
+async def test_put_settings_overrides_skip_the_preset_lookup(api, conn, fake):
+    await seed(conn)
+    preset = fake.add_preset("chat")
+    await api.put(
+        room_path(GRP, "/settings"),
+        json={"preset_id": str(preset.id), "overrides": {"replicas": 2}},
+    )
+    assert [r.url.path for r in fake.requests if r.url.path.endswith(f"/{preset.id}")] == []
+
+
+async def test_put_settings_empty_strings_in_resources_clear(api, conn, fake):
+    await seed(conn)
+    preset = fake.add_preset("chat")
+    r = await api.put(
+        room_path(GRP, "/settings"),
+        json={
+            "preset_id": str(preset.id),
+            "overrides": {"resources": {"limits": {"cpu": ""}}, "start_prompt_append": ""},
+        },
+    )
+    assert r.status_code == 200 and r.json()["overrides"] is None
