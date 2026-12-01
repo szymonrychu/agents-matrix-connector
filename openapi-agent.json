@@ -1575,7 +1575,7 @@
       },
       "RoomOverrides": {
         "additionalProperties": false,
-        "description": "The session fields a room may override over its preset when a new session is created.\n\nAny other key is 422 `override_field_not_allowed`. A field left out or null inherits the\npreset; `start_prompt` replaces it (empty: no start message), `start_prompt_append` is joined\nafter it; `usage_quota` and `resources` replace the preset's object whole. The orchestrator\nstays the authority on the values (ceilings, privileged presets): see the save-time check.",
+        "description": "The session fields a room may override over its preset when a new session is created.\n\nAny other key is 422 `override_field_not_allowed`. A field left out or null inherits the\npreset; `start_prompt` replaces it (empty: no start message), `start_prompt_append` is joined\nafter it; `questions` picks where the session asks the user (S-181); `usage_quota` and\n`resources` replace the preset's object whole. The orchestrator\nstays the authority on the values (ceilings, privileged presets): see the save-time check.",
         "properties": {
           "effort": {
             "anyOf": [
@@ -1612,6 +1612,21 @@
               }
             ],
             "title": "Model"
+          },
+          "questions": {
+            "anyOf": [
+              {
+                "enum": [
+                  "tasks",
+                  "chat"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Questions"
           },
           "replicas": {
             "anyOf": [

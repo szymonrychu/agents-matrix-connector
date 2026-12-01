@@ -716,6 +716,27 @@ async def test_put_settings_overrides_round_trip(api, conn, fake):
     assert await _stored_overrides(conn, GRP) == (None, None)
 
 
+@pytest.mark.parametrize("value", ["tasks", "chat"])
+async def test_put_settings_stores_questions_override(api, conn, fake, value):
+    await seed(conn)
+    preset = fake.add_preset("chat")
+    body = {"preset_id": str(preset.id), "overrides": {"questions": value}}
+    r = await api.put(room_path(GRP, "/settings"), json=body)
+    assert r.status_code == 200 and r.json()["overrides"] == {"questions": value}
+    assert fake.override_checks == [{"overrides": {"questions": value}, "written_by": "user"}]
+    assert await _stored_overrides(conn, GRP) == ({"questions": value}, "user")
+
+
+@pytest.mark.parametrize("value", ["nope", "", 1])
+async def test_put_settings_refuses_invalid_questions_override(api, conn, fake, value):
+    await seed(conn)
+    preset = fake.add_preset("chat")
+    body = {"preset_id": str(preset.id), "overrides": {"questions": value}}
+    r = await api.put(room_path(GRP, "/settings"), json=body)
+    assert r.status_code == 422
+    assert await _stored_overrides(conn, GRP) is None
+
+
 @pytest.mark.parametrize(
     ("overrides", "fields"),
     [

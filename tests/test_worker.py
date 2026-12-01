@@ -1767,6 +1767,18 @@ async def test_new_session_carries_room_overrides(conn, fake, preset, make_worke
     assert fake.sessions[str(other_session)]["entrypoint"] is None
 
 
+async def test_new_session_carries_questions_override(conn, fake, preset, make_worker):
+    await preset()
+    await add_room(conn, DM)
+    await set_overrides(conn, DM, {"questions": "chat"})
+    await queue(conn, DM, "hello")
+
+    await make_worker().tick()
+
+    [(_, _, _, session, *_)] = await room_runs(conn, DM)
+    assert fake.sessions[str(session)]["entrypoint"]["overrides"] == {"questions": "chat"}
+
+
 async def test_bound_room_keeps_its_session_after_overrides_change(conn, fake, preset, make_worker):
     await preset()
     await add_room(conn, DM)
