@@ -139,7 +139,8 @@ class RoomOverrides(BaseModel):
 
     Any other key is 422 `override_field_not_allowed`. A field left out or null inherits the
     preset; `start_prompt` replaces it (empty: no start message), `start_prompt_append` is joined
-    after it; `usage_quota` and `resources` replace the preset's object whole. The orchestrator
+    after it; `questions` picks where the session asks the user (S-181); `usage_quota` and
+    `resources` replace the preset's object whole. The orchestrator
     stays the authority on the values (ceilings, privileged presets): see the save-time check.
     """
 
@@ -151,6 +152,7 @@ class RoomOverrides(BaseModel):
     start_prompt_append: str | None = None
     model: str | None = Field(default=None, min_length=1)
     effort: str | None = Field(default=None, min_length=1)
+    questions: Literal["tasks", "chat"] | None = None
     usage_quota: UsageQuotaOverride | None = None
     resources: ResourcesOverride | None = None
 
