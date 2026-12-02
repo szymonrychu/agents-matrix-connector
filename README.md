@@ -39,6 +39,7 @@ All variables use the `MATRIX_` prefix. Subcommands: migrate, api, bot.
 | `MATRIX_DEFAULT_POLICY` | deny | bot | `deny` or `allow` for chats with no rule |
 | `MATRIX_GROUP_TRIGGER` | mention | bot | `mention` or `all` in group chats |
 | `MATRIX_MAX_NEW_SESSIONS` | 3 | bot | max new sessions started at once (>= 1) |
+| `MATRIX_QUOTA_RECHECK_SECONDS` | 300 | bot | longest a room stays held after a usage-quota refusal before the next first run asks again (>= 60) |
 | `MATRIX_MAX_QUEUED_PER_ROOM` | 20 | bot | max queued messages per room (>= 1) |
 | `MATRIX_MAX_INBOUND_CHARS` | 8000 | bot | max characters taken from one inbound message (>= 100) |
 | `MATRIX_REPLY_CHUNK_CHARS` | 4000 | bot | reply split size (100..20000) |

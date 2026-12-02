@@ -32,6 +32,7 @@ class ConnectorSettings(BaseServiceSettings):
     default_policy: Literal["deny", "allow"] = "deny"
     group_trigger: Literal["mention", "all"] = "mention"
     max_new_sessions: int = Field(3, ge=1)
+    quota_recheck_seconds: int = Field(300, ge=60)
     max_queued_per_room: int = Field(20, ge=1)
     max_inbound_chars: int = Field(8000, ge=100)
     reply_chunk_chars: int = Field(4000, ge=100, le=20000)
