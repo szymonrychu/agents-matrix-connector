@@ -874,7 +874,7 @@ async def test_usage_quota_refusal_holds_room(conn, fake, preset, make_worker, c
     assert (status, reason) == ("failed", "usage_quota")
     assert await room_rows(conn, DM) == [("one", "new", None, None)]
     assert await room_bindings(conn, DM) == [("inbound", run_id, None, None, True, "run_failed")]
-    until = resets_at + timedelta(seconds=60)
+    until = T0 + timedelta(seconds=300)
     assert await room_hold(conn, DM) == (until, "usage_quota")
     assert fake.sessions == {}
     assert any("usage_quota" in r.getMessage() and DM in r.getMessage() for r in caplog.records)
@@ -900,6 +900,33 @@ async def test_usage_quota_refusal_holds_room(conn, fake, preset, make_worker, c
     assert (await active_binding(conn, DM))[1] == new_id
 
 
+async def test_quota_hold_is_capped_to_recheck_interval(conn, fake, preset, make_worker, clock):
+    await preset()
+    await add_room(conn, DM)
+    await queue(conn, DM, "one")
+    fake.refuse_usage(T0 + timedelta(days=5))
+    worker = make_worker(quota_recheck_seconds=120)
+
+    await worker.tick()
+
+    until = T0 + timedelta(seconds=120)
+    assert await room_hold(conn, DM) == (until, "usage_quota")
+    await queue(conn, DM, "two")
+
+    # Limits were raised meanwhile: once the interval passes, a new first run takes both rows.
+    clock.at = until
+    await worker.tick()
+
+    failed, (new_id, kind, _, session_id, _, status, *_) = await room_runs(conn, DM)
+    assert failed[5:7] == ("failed", "usage_quota")
+    assert (kind, status) == ("first", "in-progress") and session_id is not None
+    assert [r[:2] for r in await room_rows(conn, DM)] == [
+        ("one", "in-progress"),
+        ("two", "in-progress"),
+    ]
+    assert (await active_binding(conn, DM))[1] == new_id
+
+
 async def test_second_usage_quota_refusal_moves_hold(conn, fake, preset, make_worker, clock):
     await preset()
     await add_room(conn, DM)
@@ -908,7 +935,7 @@ async def test_second_usage_quota_refusal_moves_hold(conn, fake, preset, make_wo
     worker = make_worker()
 
     await worker.tick()
-    first_until = T0 + timedelta(hours=1, seconds=60)
+    first_until = T0 + timedelta(seconds=300)
     assert await room_hold(conn, DM) == (first_until, "usage_quota")
 
     clock.at = first_until

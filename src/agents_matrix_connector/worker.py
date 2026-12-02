@@ -28,9 +28,11 @@ a session that has no other run in the room gets the preamble, like a first prom
 whose session is gone fails the run `session_gone`, releases the binding and returns its rows to
 `new`, so the next tick starts a new session. A first run the orchestrator refuses for the Claude
 usage quota (`UsageQuotaRefused`) fails `usage_quota`, returns its rows to `new`, releases the
-reservation and holds the room (`room_holds`) until the refusal's `retry_at`; `rooms_ready`
-skips a held room, so its messages stay `new` until the hold has passed. The worker never deletes
-sessions.
+reservation and holds the room (`room_holds`) until the refusal's `retry_at`, but no longer than
+`quota_recheck_seconds` (so raised limits take effect within minutes, not at the window reset);
+`rooms_ready` skips a held room, so its messages stay `new` until the hold has passed, then the
+next tick starts a new first run, which holds the room again if the quota still refuses.
+The worker never deletes sessions.
 
 Before a batch is rendered, its media rows are downloaded and prepared (`inbound_media.attach`),
 each row's outcome is stored, and the files travel as attachments of the same orchestrator
@@ -449,8 +451,12 @@ class Worker:
     async def _quota_hold(self, batch: _Batch, exc: UsageQuotaRefused) -> None:
         """The orchestrator refused the first run's session for the Claude usage quota: fail the
         run, send its rows back to `new`, release the room's reservation and hold the room until
-        the window resets, all in one transaction. Messages arriving meanwhile stay `new`."""
-        until = exc.retry_at(self._now())
+        the window resets or `quota_recheck_seconds` from now, whichever is sooner, all in one
+        transaction. Messages arriving meanwhile stay `new`."""
+        now = self._now()
+        until = min(
+            exc.retry_at(now), now + timedelta(seconds=self._settings.quota_recheck_seconds)
+        )
         async with self._pool.connection() as conn, conn.transaction():
             requeued = await self._fail_and_requeue(conn, batch, USAGE_QUOTA)
             if requeued is None:
