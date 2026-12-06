@@ -681,7 +681,11 @@ async def test_duplicate_returns_existing_send(agent, conn):
     }
     other_key = accepted(await react(agent, session, m_home, "\U0001f44e"))
     assert other_key != reaction
-    assert await count_sends(conn, session) == 4
+    # the same emoji on a different target message is a new reaction
+    m_other, _ = await add_inbound(conn, home)
+    other_target = accepted(await react(agent, session, m_other, "\U0001f44d"))
+    assert other_target != reaction
+    assert await count_sends(conn, session) == 5
 
     for status in ("failed", "refused"):
         await set_send(conn, first, status=status, reason="forbidden")
