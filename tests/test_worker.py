@@ -1833,7 +1833,10 @@ async def test_new_session_questions_default(
 
     [(_, _, _, session, *_)] = await room_runs(conn, DM)
     entry = fake.sessions[str(session)]["entrypoint"]
-    assert (entry["overrides"] if entry else {}) == expected
+    if expected:
+        assert entry["overrides"] == expected
+    else:
+        assert entry is None
 
 
 async def test_new_session_carries_questions_override(conn, fake, preset, make_worker):
