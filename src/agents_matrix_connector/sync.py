@@ -31,7 +31,6 @@ from psycopg_pool import AsyncConnectionPool
 
 from agents_matrix_connector import discovery, policy
 from agents_matrix_connector.clock import utcnow
-from agents_matrix_connector.db import approvals as approvals_repo
 from agents_matrix_connector.db import directory, inbound, room_requests, rules
 from agents_matrix_connector.matrix import (
     MatrixAuthError,
@@ -220,7 +219,6 @@ class SyncLoop:
         self._now = now
         self._self_ids = settings.self_ids()
         self._bridge_bots = tuple(settings.bridge_bots)
-        self._approver_ids = frozenset(settings.approver_ids)
         self._puppet = re.compile(settings.puppet_pattern)
         self._bridge_server = settings.user_id.split(":", 1)[1]
         self._alias_pending: set[str] = set()
@@ -525,23 +523,7 @@ class SyncLoop:
         if newly_joined:
             timeline = _after_join(room, timeline, self._settings.user_id)
         for event in recovered + timeline:
-            if await self._approval_answer(conn, room_id, event):
-                continue
             await self._apply_event(conn, room_id, event, rule_list)
-
-    async def _approval_answer(
-        self, conn: psycopg.AsyncConnection, room_id: str, event: dict
-    ) -> bool:
-        """True when the event is an approver's verdict on a posted approval, recorded as a
-        pending answer; anything else goes on to message intake unchanged."""
-        if not self._settings.approvals_enabled:
-            return False
-        approval = discovery.parse_approval_event(
-            room_id, event, self._settings.approvals_room, self._approver_ids
-        )
-        return approval is not None and await approvals_repo.record_answer_event(
-            conn, room_id, approval
-        )
 
     async def _apply_event(
         self,
