@@ -38,3 +38,15 @@ def test_token_never_rendered(monkeypatch):
     with pytest.raises(Exception) as direct:
         BotSettings()
     assert TOKEN not in str(direct.value)
+
+
+def test_owner_room_must_be_a_room_id(monkeypatch):
+    import os
+
+    for key in list(os.environ):
+        if key.startswith("MATRIX_"):
+            monkeypatch.delenv(key)
+    for key, value in {**BASE_ENV, "MATRIX_OWNER_ROOM": "@alice:hs"}.items():
+        monkeypatch.setenv(key, value)
+    with pytest.raises(ValueError, match="MATRIX_OWNER_ROOM"):
+        load_settings(BotSettings)

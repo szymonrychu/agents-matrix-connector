@@ -1848,11 +1848,6 @@ async def test_owner_room_keeps_its_stored_overrides(conn, fake, preset, make_wo
     assert fake.sessions[str(session)]["entrypoint"]["overrides"] == {"replicas": 2}
 
 
-def test_owner_room_must_be_a_room_id():
-    with pytest.raises(ValueError, match="MATRIX_OWNER_ROOM"):
-        make_settings(owner_room="@alice:hs")
-
-
 async def test_new_session_carries_questions_override(conn, fake, preset, make_worker):
     await preset()
     await add_room(conn, DM)
