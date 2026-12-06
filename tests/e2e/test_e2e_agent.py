@@ -70,6 +70,18 @@ def test_follow_ups_during_running_run(stack: Stack) -> None:
     assert stack.sent(room_id) == [reply("Working on it"), reply("Halfway there")]
 
 
+def test_plain_send_reaches_bound_owner_dm(stack: Stack) -> None:
+    room_id = stack.portal("dm", {ALICE: "Alice"})
+    stack.allow_room(room_id)
+    stack.post(room_id, ALICE, text("status?"))
+    [session] = stack.wait_session(1)
+
+    sent = stack.send(session, "All good")  # no room, no reply_to
+    assert sent.status_code == 202, sent.text
+    stack.wait_send(session, sent.json()["id"], "sent")
+    assert stack.sent(room_id) == [reply("All good")]
+
+
 def test_reply_and_reaction_relations(stack: Stack) -> None:
     room_id = stack.portal("dm", {ALICE: "Alice"})
     stack.allow_room(room_id)

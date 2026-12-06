@@ -669,10 +669,10 @@ async def test_duplicate_returns_existing_send(agent, conn):
     assert await count_sends(conn, session) == 1
 
     changed_text = accepted(await say(agent, session, "same!", room=home))
-    as_reply = accepted(await say(agent, session, "same", reply_to=m_home))
+    assert len({first, changed_text}) == 2
+    # the same text with a reply_to is the same message: reply_to is not part of the key
     r = await say(agent, session, "same", room=home, reply_to=m_home)
-    assert r.json() == {"id": as_reply, "status": "queued"}
-    assert len({first, changed_text, as_reply}) == 3
+    assert r.json() == {"id": first, "status": "sent"}
 
     reaction = accepted(await react(agent, session, m_home, "\U0001f44d"))
     assert (await react(agent, session, m_home, "\U0001f44d")).json() == {
@@ -681,6 +681,10 @@ async def test_duplicate_returns_existing_send(agent, conn):
     }
     other_key = accepted(await react(agent, session, m_home, "\U0001f44e"))
     assert other_key != reaction
+    # the same emoji on a different target message is a new reaction
+    m_other, _ = await add_inbound(conn, home)
+    other_target = accepted(await react(agent, session, m_other, "\U0001f44d"))
+    assert other_target != reaction
     assert await count_sends(conn, session) == 5
 
     for status in ("failed", "refused"):

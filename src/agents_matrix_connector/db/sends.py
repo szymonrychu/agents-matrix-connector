@@ -175,15 +175,16 @@ async def find_duplicate(
     file_shas: Sequence[str] = (),
 ) -> SendRow | None:
     """The newest queued, sending or sent send of the session created in the last `seconds`
-    whose room, kind, text, key and reply_to equal the given ones exactly (design D5) and whose
-    files have the given sha256 list, in position order (none for a send without files)."""
+    whose room, kind, text and key equal the given ones exactly (design D5; reply_to counts
+    only for a reaction, where it is the target) and whose files have the given sha256 list,
+    in position order (none for a send without files)."""
     async with conn.cursor(row_factory=dict_row) as cur:
         await cur.execute(
             f"SELECT {_COLUMNS} FROM sends"
             " WHERE session_id = %(session)s AND room_id = %(room)s AND kind = %(kind)s"
             " AND text IS NOT DISTINCT FROM %(text)s::text"
             " AND key IS NOT DISTINCT FROM %(key)s::text"
-            " AND reply_to IS NOT DISTINCT FROM %(reply_to)s::text"
+            " AND (kind = 'message' OR reply_to IS NOT DISTINCT FROM %(reply_to)s::text)"
             " AND COALESCE((SELECT array_agg(f.sha256 ORDER BY f.position) FROM send_files f"
             " WHERE f.send_id = sends.id), '{}') = %(shas)s::text[]"
             " AND status IN ('queued', 'sending', 'sent')"
