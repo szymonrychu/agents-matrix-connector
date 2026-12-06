@@ -30,9 +30,6 @@ TABLES = {
     "send_files",
     "attachment_requests",
     "history_crawls",
-    "approval_digests",
-    "approval_messages",
-    "approval_answers",
 }
 MIGRATIONS = [
     "0001_init.sql",
@@ -50,6 +47,7 @@ MIGRATIONS = [
     "0013_drop_room_skills.sql",
     "0014_room_note_sections.sql",
     "0015_room_overrides.sql",
+    "0016_drop_approvals.sql",
 ]
 
 
@@ -101,9 +99,6 @@ def test_writer_comments(db):
         "send_files": "queue: inserted by api with its send, upload and clear by bot",
         "attachment_requests": "queue: inserted by api, transitions by bot attachment fetcher",
         "history_crawls": "queue: inserted and transitioned by bot history crawler",
-        "approval_digests": "writer: bot approvals",
-        "approval_messages": "writer: bot approvals",
-        "approval_answers": "queue: inserted and transitioned by bot approvals",
     }
     with psycopg.connect(db) as conn:
         for table, comment in expected.items():
@@ -670,28 +665,9 @@ def test_sends_text_stays_nullable(db):
         assert _columns(conn, "sends")["text"] == ("text", "YES")
 
 
-def test_approval_tables(db):
-    with psycopg.connect(db, autocommit=True) as conn:
-        with pytest.raises(psycopg.errors.CheckViolation):
-            conn.execute(
-                "INSERT INTO approval_messages (decision_id, room_id, event_id, status)"
-                " VALUES (1, '!r:x', '$e', 'other')"
-            )
-        with pytest.raises(psycopg.errors.CheckViolation):
-            conn.execute(
-                "INSERT INTO approval_digests (room_id, event_id, decision_ids)"
-                " VALUES ('!r:x', '$d', '{1}')"
-            )
-        conn.execute(
-            "INSERT INTO approval_digests (room_id, event_id, decision_ids)"
-            " VALUES ('!r:x', '$d', '{1,2}')"
-        )
-        primary = conn.execute(
-            "SELECT a.attname FROM pg_index i JOIN pg_attribute a"
-            " ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)"
-            " WHERE i.indrelid = 'approval_answers'::regclass AND i.indisprimary"
-        ).fetchall()
-        assert primary == [("event_id",)]
+def test_migration_drops_approval_tables(db):
+    with psycopg.connect(db) as conn:
+        assert not {t for t in _tables(conn) if t.startswith("approval_")}
 
 
 def test_migration_drops_room_skills(db):

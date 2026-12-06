@@ -9,6 +9,9 @@ MATRIX_SELF_IDENTITIES: {{ join "," ($m.selfIdentities | default list) | quote }
 MATRIX_BRIDGE_BOTS: {{ join "," ($m.bridgeBots | default list) | quote }}
 MATRIX_PUPPET_PATTERN: {{ $m.puppetPattern | quote }}
 MATRIX_BRIDGE_PROVISIONING_URL: {{ $m.bridgeProvisioningUrl | default "" | quote }}
+{{- with .Values.ownerRoom }}
+MATRIX_OWNER_ROOM: {{ . | quote }}
+{{- end }}
 MATRIX_ANONYMIZE_ADMINS: {{ join "," (.Values.anonymize.admins | default list) | quote }}
 MATRIX_DEFAULT_POLICY: {{ .Values.policy.default | quote }}
 MATRIX_GROUP_TRIGGER: {{ .Values.policy.groupTrigger | quote }}
@@ -27,17 +30,6 @@ MATRIX_ROOM_NOTES_MAX_CHARS: {{ .Values.limits.roomNotesMaxChars | int | toStrin
 MATRIX_ROOM_NOTES_SECTION_MAX_CHARS: {{ .Values.limits.roomNotesSectionMaxChars | int | toString | quote }}
 {{- with .Values.roomMemory.rule }}
 MATRIX_ROOM_MEMORY_RULE: {{ . | quote }}
-{{- end }}
-{{- with .Values.approvals }}
-{{- if .room }}
-{{- $_ := include "agents-matrix-connector.taskboardSecretName" $ }}
-{{- if not .approverIds }}
-{{- fail "agents-matrix-connector: approvals.approverIds is required with approvals.room" }}
-{{- end }}
-MATRIX_APPROVALS_ROOM: {{ .room | quote }}
-MATRIX_APPROVER_IDS: {{ join "," .approverIds | quote }}
-MATRIX_TASKBOARD_URL: {{ required "approvals.taskboard.url is required with approvals.room" .taskboard.url | quote }}
-{{- end }}
 {{- end }}
 {{- range $k, $v := .Values.env }}
 {{- if not (hasPrefix "MATRIX_" $k) }}

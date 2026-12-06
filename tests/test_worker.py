@@ -1801,42 +1801,51 @@ async def test_new_session_carries_room_overrides(conn, fake, preset, make_worke
 
 
 @pytest.mark.parametrize(
-    ("approvals_room", "stored", "expected"),
+    ("stored", "expected"),
     [
-        (DM, None, {}),
-        (DM, {"replicas": 2}, {"replicas": 2}),
-        (OTHER, {"questions": "tasks"}, {"questions": "tasks"}),
-        (OTHER, {"replicas": 2}, {"replicas": 2, "questions": "chat"}),
-        ("", None, {"questions": "chat"}),
+        (None, {"questions": "chat"}),
+        ({"replicas": 2}, {"replicas": 2, "questions": "chat"}),
+        ({"questions": "tasks"}, {"questions": "tasks"}),
     ],
 )
-async def test_new_session_questions_default(
-    conn, fake, preset, make_worker, approvals_room, stored, expected
-):
+async def test_new_session_questions_default(conn, fake, preset, make_worker, stored, expected):
     await preset()
     await add_room(conn, DM)
     if stored:
         await set_overrides(conn, DM, stored)
     await queue(conn, DM, "hello")
 
-    approvals = (
-        {
-            "approvals_room": approvals_room,
-            "taskboard_url": "http://tb",
-            "taskboard_token": "tb-token",
-            "approver_ids": ["@boss:hs"],
-        }
-        if approvals_room
-        else {}
-    )
-    await make_worker(**approvals).tick()
+    await make_worker().tick()
 
     [(_, _, _, session, *_)] = await room_runs(conn, DM)
-    entry = fake.sessions[str(session)]["entrypoint"]
-    if expected:
-        assert entry["overrides"] == expected
-    else:
-        assert entry is None
+    assert fake.sessions[str(session)]["entrypoint"]["overrides"] == expected
+
+
+async def test_owner_room_new_session_has_no_questions_override(conn, fake, preset, make_worker):
+    await preset()
+    await add_room(conn, DM)
+    await add_room(conn, OTHER)
+    await queue(conn, DM, "hello")
+    await queue(conn, OTHER, "hello")
+
+    await make_worker(owner_room=DM).tick()
+
+    [(_, _, _, owner_session, *_)] = await room_runs(conn, DM)
+    [(_, _, _, other_session, *_)] = await room_runs(conn, OTHER)
+    assert not fake.sessions[str(owner_session)].get("entrypoint")
+    assert fake.sessions[str(other_session)]["entrypoint"]["overrides"] == {"questions": "chat"}
+
+
+async def test_owner_room_keeps_its_stored_overrides(conn, fake, preset, make_worker):
+    await preset()
+    await add_room(conn, DM)
+    await set_overrides(conn, DM, {"replicas": 2})
+    await queue(conn, DM, "hello")
+
+    await make_worker(owner_room=DM).tick()
+
+    [(_, _, _, session, *_)] = await room_runs(conn, DM)
+    assert fake.sessions[str(session)]["entrypoint"]["overrides"] == {"replicas": 2}
 
 
 async def test_new_session_carries_questions_override(conn, fake, preset, make_worker):

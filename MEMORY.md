@@ -681,3 +681,26 @@ A new session created for any room other than the approvals room carries `questi
 in its entrypoint overrides (explicit stored override, e.g. `tasks`, wins). An empty
 approvals room means no owner is known, so every room is chat. Why: only the owner's room may
 reach the taskboard decision flow; other Messenger chats get questions answered in chat.
+
+## 2026-12-06 S-63 approval mirror and chat-reply approvals deleted (S-252, T-1181)
+
+Decision (gate Q3): the matrix approval mirror posted prose into the owner DM and bypassed the
+orchestrator's links-only guard, and approvals are answered in the web UI only. Deleted, with no
+shim and no settings alias: `approval_step.py`, `approvals.py`, `db/approvals.py`,
+`fake_taskboard.py`, `SyncLoop._approval_answer`, `discovery.parse_approval_event`, the
+`MATRIX_APPROVALS_ROOM`, `MATRIX_APPROVER_IDS`, `MATRIX_TASKBOARD_URL` and
+`MATRIX_TASKBOARD_TOKEN` settings, the chart `approvals` values and the taskboard token Secret
+wiring, and their tests. Migration `0016_drop_approvals.sql` drops the three approval tables (only
+the deleted code read them; 0012 stays as history). Settings keep `extra="ignore"`, so a deployed
+env or chart value block still naming the approvals keys is ignored, not an error. Consequence:
+`Worker._entrypoint` now defaults `questions: chat` for every room (the owner room is no longer
+special-cased); set a stored `questions` override on a room to change it.
+
+## 2026-12-06 Owner room exemption restored with MATRIX_OWNER_ROOM (S-252 follow-up)
+
+The approval-mirror deletion also removed the owner-room exemption in `Worker._entrypoint`, so
+new sessions in the owner DM got `questions: chat` and overrode the owner preset's
+`questions: links`. Restored through a dedicated setting `MATRIX_OWNER_ROOM` (chart `ownerRoom`,
+default empty, rendered only when set; must start with `!`): `_entrypoint` skips the
+`questions: chat` default for that room. Why: the owner DM keeps its preset's `questions: links`.
+A stored `questions` override on the room still wins.
