@@ -704,3 +704,10 @@ new sessions in the owner DM got `questions: chat` and overrode the owner preset
 default empty, rendered only when set; must start with `!`): `_entrypoint` skips the
 `questions: chat` default for that room. Why: the owner DM keeps its preset's `questions: links`.
 A stored `questions` override on the room still wins.
+
+## 2026-12-06 Duplicate guard ignores reply_to for messages (S-179 T-823)
+
+`find_duplicate` no longer matches on `reply_to` for kind `message`: an identical text sent once
+without and once with a reply_to (s1175/s1176) is delivered once. Why: the pair differed only by
+reply_to and the guard missed it. For a reaction `reply_to` is the target, so it stays in the
+match. T-591: plain send from a bound owner DM already worked; an e2e test now pins it.
