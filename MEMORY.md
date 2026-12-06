@@ -674,3 +674,10 @@ Chat history and attachment fetch (T-420, release v0.16.0). Why each choice:
 ## Quota hold re-check (2026-12-02, S-203)
 
 - 2026-12-02: `Worker._quota_hold` holds a room until `min(retry_at, now + MATRIX_QUOTA_RECHECK_SECONDS)` (default 300, >= 60), not the bare quota window reset. Why: an MTG room stayed stuck until the weekly reset after the operator raised the limits, because the hold ran days. Now the next tick after the interval starts a fresh first run (one orchestrator call per held room per interval); if the quota still refuses, the room is held again. Existing tests `test_usage_quota_refusal_holds_room` and `test_second_usage_quota_refusal_moves_hold` expected the hold at the window reset (+60 s); they now expect the capped hold (T0 + 300 s) on purpose.
+
+## 2026-12-06 non-owner rooms default to questions: chat (S-187, T-957)
+
+A new session created for any room other than the approvals room carries `questions: chat`
+in its entrypoint overrides (explicit stored override, e.g. `tasks`, wins). An empty
+approvals room means no owner is known, so every room is chat. Why: only the owner's room may
+reach the taskboard decision flow; other Messenger chats get questions answered in chat.

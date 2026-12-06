@@ -1787,11 +1787,53 @@ async def test_new_session_carries_room_overrides(conn, fake, preset, make_worke
     assert fake.sessions[str(dm_session)]["entrypoint"] == {
         "kind": "chat",
         "ref": DM,
-        "overrides": {"replicas": 2, "start_prompt": ""},
+        "overrides": {"replicas": 2, "start_prompt": "", "questions": "chat"},
         "written_by": "agent",
     }
     [(_, _, _, other_session, *_)] = await room_runs(conn, OTHER)
-    assert fake.sessions[str(other_session)]["entrypoint"] is None
+    # behaviour change (S-187): a room without overrides now defaults to questions: chat
+    assert fake.sessions[str(other_session)]["entrypoint"] == {
+        "kind": "chat",
+        "ref": OTHER,
+        "overrides": {"questions": "chat"},
+        "written_by": "user",
+    }
+
+
+@pytest.mark.parametrize(
+    ("approvals_room", "stored", "expected"),
+    [
+        (DM, None, {}),
+        (DM, {"replicas": 2}, {"replicas": 2}),
+        (OTHER, {"questions": "tasks"}, {"questions": "tasks"}),
+        (OTHER, {"replicas": 2}, {"replicas": 2, "questions": "chat"}),
+        ("", None, {"questions": "chat"}),
+    ],
+)
+async def test_new_session_questions_default(
+    conn, fake, preset, make_worker, approvals_room, stored, expected
+):
+    await preset()
+    await add_room(conn, DM)
+    if stored:
+        await set_overrides(conn, DM, stored)
+    await queue(conn, DM, "hello")
+
+    approvals = (
+        {
+            "approvals_room": approvals_room,
+            "taskboard_url": "http://tb",
+            "taskboard_token": "tb-token",
+            "approver_ids": ["@boss:hs"],
+        }
+        if approvals_room
+        else {}
+    )
+    await make_worker(**approvals).tick()
+
+    [(_, _, _, session, *_)] = await room_runs(conn, DM)
+    entry = fake.sessions[str(session)]["entrypoint"]
+    assert (entry["overrides"] if entry else {}) == expected
 
 
 async def test_new_session_carries_questions_override(conn, fake, preset, make_worker):
@@ -1822,7 +1864,7 @@ async def test_bound_room_keeps_its_session_after_overrides_change(conn, fake, p
 
     assert [r[1] for r in await room_runs(conn, DM)] == ["first", "follow"]
     assert len(fake.sessions) == 1
-    assert fake.sessions[str(session_id)]["entrypoint"] is None
+    assert fake.sessions[str(session_id)]["entrypoint"]["overrides"] == {"questions": "chat"}
     assert await active_binding(conn, DM) == binding
 
 

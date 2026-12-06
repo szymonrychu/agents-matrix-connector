@@ -394,13 +394,14 @@ class Worker:
             return
         await self._delivered(batch, ref)
 
-    @staticmethod
-    def _entrypoint(room_id: str, setting: rules.RoomSettings | None) -> Entrypoint | None:
-        """The room's stored overrides as the create's entrypoint block; only a new session
-        carries them (a bound session keeps its spec, so `_deliver` never asks)."""
-        if setting is None or not setting.overrides:
-            return None
-        return Entrypoint("chat", room_id, setting.overrides, setting.overrides_by)
+    def _entrypoint(self, room_id: str, setting: rules.RoomSettings | None) -> Entrypoint:
+        """The create's entrypoint block: the room's stored overrides, with `questions: chat`
+        unless the room is the approvals room or the override says otherwise; only a new
+        session carries them (a bound session keeps its spec, so `_deliver` never asks)."""
+        overrides = dict(setting.overrides or {}) if setting else {}
+        if room_id != self._settings.approvals_room:
+            overrides.setdefault("questions", "chat")
+        return Entrypoint("chat", room_id, overrides, setting.overrides_by if setting else "user")
 
     async def _deliver(self, batch: _Batch) -> None:
         """Post the batch into the room's running session, with the preamble when the session
