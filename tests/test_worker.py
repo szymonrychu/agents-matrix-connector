@@ -1821,6 +1821,38 @@ async def test_new_session_questions_default(conn, fake, preset, make_worker, st
     assert fake.sessions[str(session)]["entrypoint"]["overrides"] == expected
 
 
+async def test_owner_room_new_session_has_no_questions_override(conn, fake, preset, make_worker):
+    await preset()
+    await add_room(conn, DM)
+    await add_room(conn, OTHER)
+    await queue(conn, DM, "hello")
+    await queue(conn, OTHER, "hello")
+
+    await make_worker(owner_room=DM).tick()
+
+    [(_, _, _, owner_session, *_)] = await room_runs(conn, DM)
+    [(_, _, _, other_session, *_)] = await room_runs(conn, OTHER)
+    assert not fake.sessions[str(owner_session)].get("entrypoint")
+    assert fake.sessions[str(other_session)]["entrypoint"]["overrides"] == {"questions": "chat"}
+
+
+async def test_owner_room_keeps_its_stored_overrides(conn, fake, preset, make_worker):
+    await preset()
+    await add_room(conn, DM)
+    await set_overrides(conn, DM, {"replicas": 2})
+    await queue(conn, DM, "hello")
+
+    await make_worker(owner_room=DM).tick()
+
+    [(_, _, _, session, *_)] = await room_runs(conn, DM)
+    assert fake.sessions[str(session)]["entrypoint"]["overrides"] == {"replicas": 2}
+
+
+def test_owner_room_must_be_a_room_id():
+    with pytest.raises(ValueError, match="MATRIX_OWNER_ROOM"):
+        make_settings(owner_room="@alice:hs")
+
+
 async def test_new_session_carries_questions_override(conn, fake, preset, make_worker):
     await preset()
     await add_room(conn, DM)

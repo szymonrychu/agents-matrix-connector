@@ -45,6 +45,10 @@ matrix:
     name: ""
     key: token
 
+# MATRIX_OWNER_ROOM: room id (!id:server) of the owner DM. New sessions there get no
+# `questions: chat` default, so the owner preset's `questions: links` stays. Empty: no exemption.
+ownerRoom: ""
+
 policy:
   # MATRIX_DEFAULT_POLICY: deny | allow
   default: deny

@@ -695,3 +695,12 @@ the deleted code read them; 0012 stays as history). Settings keep `extra="ignore
 env or chart value block still naming the approvals keys is ignored, not an error. Consequence:
 `Worker._entrypoint` now defaults `questions: chat` for every room (the owner room is no longer
 special-cased); set a stored `questions` override on a room to change it.
+
+## 2026-12-06 Owner room exemption restored with MATRIX_OWNER_ROOM (S-252 follow-up)
+
+The approval-mirror deletion also removed the owner-room exemption in `Worker._entrypoint`, so
+new sessions in the owner DM got `questions: chat` and overrode the owner preset's
+`questions: links`. Restored through a dedicated setting `MATRIX_OWNER_ROOM` (chart `ownerRoom`,
+default empty, rendered only when set; must start with `!`): `_entrypoint` skips the
+`questions: chat` default for that room. Why: the owner DM keeps its preset's `questions: links`.
+A stored `questions` override on the room still wins.

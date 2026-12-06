@@ -396,10 +396,13 @@ class Worker:
 
     def _entrypoint(self, room_id: str, setting: rules.RoomSettings | None) -> Entrypoint | None:
         """The create's entrypoint block: the room's stored overrides, with `questions: chat`
-        unless the override says otherwise; only a new
-        session carries them (a bound session keeps its spec, so `_deliver` never asks)."""
+        unless the override says otherwise or the room is the owner room (its preset keeps
+        `questions: links`); only a new session carries them (a bound session keeps its spec,
+        so `_deliver` never asks)."""
         overrides = dict(setting.overrides or {}) if setting else {}
-        overrides.setdefault("questions", "chat")
+        owner = self._settings.owner_room
+        if not (owner and room_id == owner):
+            overrides.setdefault("questions", "chat")
         if not overrides:
             return None
         written_by = (setting.overrides_by if setting else None) or "user"

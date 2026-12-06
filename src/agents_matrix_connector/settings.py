@@ -29,6 +29,9 @@ class ConnectorSettings(BaseServiceSettings):
     self_identities: CsvList = []
     bridge_bots: CsvList = ["@facebookbot:szymonrichert.pl"]
     puppet_pattern: str = "^@facebook_(?P<id>[0-9]+):"
+    owner_room: str = ""
+    """Room id of the owner DM; its new sessions get no `questions: chat` default, so the
+    owner preset's `questions: links` stays. Empty: no exemption."""
     default_policy: Literal["deny", "allow"] = "deny"
     group_trigger: Literal["mention", "all"] = "mention"
     max_new_sessions: int = Field(3, ge=1)
@@ -95,6 +98,13 @@ class ConnectorSettings(BaseServiceSettings):
     def _user_id(cls, value: str, info: ValidationInfo) -> str:
         if not USER_ID_RE.match(value):
             raise ValueError(f"{_var(info)}::not a Matrix user id (@name:server)")
+        return value
+
+    @field_validator("owner_room")
+    @classmethod
+    def _owner_room(cls, value: str, info: ValidationInfo) -> str:
+        if value and not value.startswith("!"):
+            raise ValueError(f"{_var(info)}::not a Matrix room id (!id:server)")
         return value
 
     @field_validator("self_identities", "bridge_bots")

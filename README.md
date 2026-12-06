@@ -74,6 +74,7 @@ All variables use the `MATRIX_` prefix. Subcommands: migrate, api, bot.
 | `MATRIX_ACCESS_TOKEN` | none | bot | Matrix access token (required unless the file is set) |
 | `MATRIX_ACCESS_TOKEN_FILE` | empty | bot | file holding the Matrix access token; wins over the variable, stripped |
 | `MATRIX_BRIDGE_PROVISIONING_URL` | empty | bot | mautrix-meta provisioning base, e.g. `http://mautrix-meta.messaging.svc.cluster.local:29328/_matrix/provision`, called with the bot's own Matrix token; empty fails Facebook targets with `bridge_unconfigured` |
+| `MATRIX_OWNER_ROOM` | empty | migrate, api, bot | room id (`!id:server`) of the owner DM; new sessions there skip the `questions: chat` default so the owner preset keeps `questions: links`; empty means no exemption; a value not starting with `!` fails start |
 
 ## API
 
